@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FOC／PID 上位机 · 试用说明</title><link rel="stylesheet" href="serial.css">
+<style>main{max-width:55rem}h2{font-size:1.12rem}main p+ p{margin-top:.7rem}pre{overflow:auto;background:#101b2c;padding:.7rem;border-radius:8px}a{color:#ace8ff}code{overflow-wrap:anywhere}li{margin-bottom:.5rem}</style>
+</head>
+<body><main>
+<header><h1>试用说明与遥测格式</h1><a href="index.html">返回上位机</a></header>
+<section class="card">
+<h2>快速试用</h2>
+<ol>
+<li>完整解压并双击根目录 <code>index.html</code>。选三相 FOC 或闭环步进／位置环，然后选「本地回放 → 载入合成示例」。</li>
+<li>选「离线模拟调参」，读取模拟增益，再改值并确认。只有匹配的 ACK 与读回均有效才显示模拟成功。合成曲线固定；参数边界仅供模拟。</li>
+<li>Windows 桌面 Chrome／Edge 可在浏览器提供 Web Serial 时点「选择串口」，手选已知端口和已知波特率。8N1、无流控。浏览器禁止串口时可用回放，也可在可信 HTTPS 环境打开同一静态网页。手机可看回放。</li>
+</ol>
+<p>连接始终只读。实时页面默认显示 UTF-8 原始文本。换口先释放旧口，再手动选新口。断开、换配置或换来源清空本次实时数据；想保留时先下载 JSON。可保存电机类别、波特率和解析方式，端口不随配置保存。</p>
+</section>
+<section class="card">
+<h2>当前通用串口遥测 v1</h2>
+<p>只有设备确实输出下列协议时，才选「通用 JSON 遥测 v1」。每条 UTF-8 JSON 对象独占一行，用 LF 或 CRLF 结束。无标题行。</p>
+<pre>{"schema":"drive-telemetry/v1","kind":"foc","t_ms":0,"target_rpm":650,"actual_rpm":0,"actual_id_a":0,"actual_iq_a":0.3}
+{"schema":"drive-telemetry/v1","kind":"position","t_ms":20,"target_deg":15,"encoder_deg":12,"error_deg":3}</pre>
+<ul>
+<li><code>schema</code>、<code>kind</code>、<code>t_ms</code> 必填。每个会话的时间用非负毫秒数并严格递增，上限 10¹² ms。设备时间重置后请清空或重连。类别须匹配页面选定的电机。</li>
+<li><code>foc</code> 支持 <code>target_rpm</code>、<code>actual_rpm</code>（RPM），<code>target_id_a</code>、<code>actual_id_a</code>、<code>target_iq_a</code>、<code>actual_iq_a</code>（A）。</li>
+<li><code>position</code> 支持 <code>target_deg</code>、<code>encoder_deg</code> 和 <code>error_deg</code>（角度 °）。跟随误差按设备明确报出的值显示。没有该字段时留缺测。</li>
+<li>至少一个信号须是有限 JSON 数字，绝对值不超过 10⁹。0 是有效值，其他信号可缺省或设为 null。字符串数字、未知键、错类别、超长行和时间不递增都计为无效帧。未完成行等待下一次接收。</li>
+</ul>
+<p>保留最近 800 个串口样本、32768 个已解码文本字符和最近 120 条界面事件。下载范围是当前保留的数据。实时暂停只冻结图表，仍接收并记录新数据。回放兼容这版 JSON，以及三相 FOC 模式下的 P80 导出和 P31 合成日志。导入文件来源由用户核对。</p>
+</section>
+<section class="card"><h2>给维护者</h2>
+<p><code>read-only-serial.js</code> 封装用户选口、打开、接收与释放。<code>drive-model.js</code> 独立校验遥测和回放。模拟增益使用 <code>pid-simulation.js</code> 的内存设备，和串口接收无共享传输。<code>monitor.js</code> 绑定页面，<code>serial-chart.js</code> 继续复用 P80 绘图。</p>
+<p>全部文件在一个目录内。后续合并时可整体放入站点子目录接导航。静态部署使用 HTTPS 路径，不需要后端。页面无远程资源与自动串口命令。</p>
+</section></main></body></html>

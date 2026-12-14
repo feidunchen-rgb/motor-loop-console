@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FOC／PID 上位机</title>
+<link rel="stylesheet" href="serial.css">
+<link rel="stylesheet" href="monitor.css">
+<script defer src="serial-chart.js"></script>
+<script defer src="pid-simulation.js"></script>
+<script defer src="drive-model.js"></script>
+<script defer src="read-only-serial.js"></script>
+<script defer src="monitor.js"></script>
+</head>
+<body>
+<main class="monitor">
+  <header class="monitor-header">
+    <div><h1>FOC／PID 上位机</h1><p>三相 FOC 与闭环步进监看</p></div>
+    <a href="protocol.html">遥测格式与试用说明</a>
+  </header>
+  <nav id="source-controls" aria-label="数据来源">
+    <button type="button" data-source="live" aria-pressed="true">实时串口 · 只读</button>
+    <button type="button" data-source="replay" aria-pressed="false">本地回放</button>
+    <button type="button" data-source="simulation" aria-pressed="false">离线模拟调参</button>
+  </nav>
+  <div class="monitor-grid">
+    <section class="card settings" aria-labelledby="connection-heading">
+      <h2 id="connection-heading">连接与配置</h2>
+      <div class="toolbar monitor-toolbar">
+        <label>电机 <select id="kind"><option value="foc">三相 FOC</option><option value="position">闭环步进／位置环</option></select></label>
+        <label>波特率 <select id="baud"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option selected>115200</option><option>230400</option><option>460800</option><option>921600</option></select></label>
+        <label>解析 <select id="protocol"><option value="text">原始文本</option><option value="json">通用 JSON 遥测 v1</option></select></label>
+      </div>
+      <div id="live-controls" class="toolbar monitor-toolbar">
+        <button id="connect" type="button" class="primary">选择串口</button>
+        <button id="disconnect" type="button" disabled>断开</button>
+        <button id="replace" type="button" disabled>释放并换口</button>
+      </div>
+      <div id="file-controls" class="toolbar monitor-toolbar" hidden>
+        <button id="open-file" type="button">打开日志 JSON</button>
+        <input id="file" type="file" accept=".json,application/json" hidden>
+        <button id="example" type="button" class="primary">载入合成示例</button>
+      </div>
+      <p id="source-note" role="status"></p>
+      <p id="port-note" role="status"></p>
+      <details class="profile">
+        <summary>保存与切换本地配置</summary>
+        <div class="toolbar monitor-toolbar">
+          <label>名称 <input id="profile-name" type="text" maxlength="32" placeholder="例如 电流环台架"></label>
+          <button id="save-profile" type="button">保存配置</button>
+          <label>已保存 <select id="profiles"><option value="">请选择</option></select></label>
+          <button id="load-profile" type="button" disabled>应用</button>
+        </div>
+        <p id="profile-note" role="status"></p>
+      </details>
+    </section>
+    <section id="scope-card" class="card" aria-labelledby="scope-heading">
+      <div class="toolbar monitor-toolbar">
+        <h2 id="scope-heading">波形</h2>
+        <button id="play" type="button" disabled>暂停波形</button>
+        <label class="seek">样本 <input id="seek" type="range" min="0" max="0" value="0" disabled></label>
+      </div>
+      <p id="signals"></p>
+      <output id="readout"></output>
+      <div id="charts"></div>
+    </section>
+    <section id="tune-card" class="card" aria-labelledby="tune-heading">
+      <h2 id="tune-heading">模拟环路参数</h2>
+      <p id="tune-state" role="status"></p>
+      <div id="tune-controls" hidden>
+        <div class="toolbar monitor-toolbar">
+          <label>环路 <select id="loop"></select></label>
+          <button id="read" type="button" disabled>读取模拟增益</button>
+          <button id="mock-reset" type="button">重置模拟设备</button>
+        </div>
+        <div id="gains"></div>
+        <div class="toolbar monitor-toolbar">
+          <label>模拟处理 <select id="scenario">
+            <option value="success">ACK ＋ 匹配读回</option><option value="reject">拒绝</option>
+            <option value="timeout">超时</option><option value="disconnect">断线</option>
+            <option value="ack-only">只有 ACK</option><option value="mismatch">读回不匹配</option>
+          </select></label>
+          <button id="apply" type="button" class="primary" disabled>预览并确认模拟发送</button>
+        </div>
+        <p id="tune-hint"></p>
+      </div>
+    </section>
+    <section class="card" aria-labelledby="log-heading">
+      <div class="toolbar monitor-toolbar">
+        <h2 id="log-heading">接收与日志</h2>
+        <button id="clear" type="button">清空</button>
+        <button id="export" type="button" disabled>下载日志 JSON</button>
+      </div>
+      <p id="receive-status"></p>
+      <pre id="raw" aria-label="原始串口文本" hidden></pre>
+      <ol id="events" aria-label="本次事件"></ol>
+    </section>
+  </div>
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">确认模拟发送</h2>
+    <ul id="confirm-values"></ul>
+    <div class="toolbar">
+      <button id="submit" type="button" class="primary">确认发送到模拟设备</button>
+      <form method="dialog"><button type="submit">取消</button></form>
+    </div>
+  </dialog>
+</main>
+</body>
+</html>
