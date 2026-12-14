@@ -40,6 +40,11 @@
     actual_iq_a:6,before_feedback:7,target_deg:0,encoder_deg:1,error_deg:2
   };
 
+  const brushedColors={
+    target_deg:0,encoder_deg:1,response_error:2,target_rpm:3,actual_rpm:4,
+    target_armature_a:5,actual_armature_a:6,before_feedback:7
+  };
+
   function graphGroups(){
     const format=channelFormat();
     if(format) return [{name:channels.formats[format].label,unit:'原始值',
@@ -253,7 +258,7 @@
     const groups=graphGroups();
     const fields=groups.flatMap(group=>group.fields.map(([key,label])=>({key,label,group})));
     fields.forEach((field,index)=>{
-      field.index=signalColors[field.key]??index;
+      field.index=kind.value==='brushed' && !format ? brushedColors[field.key] : signalColors[field.key]??index;
       field.dashed=String(field.key).startsWith('target_')||field.key==='before_feedback';
     });
     updateTraces(fields);
@@ -524,6 +529,9 @@
     el('baud-label').hidden=el('protocol-label').hidden=mode!=='live';
     el('crc-label').hidden=mode!=='live'||protocol.value!=='atk';
     showSourceLabel();
+    el('model-note').textContent=kind.value==='brushed'
+      ?'三环独立模拟，未建模真实电机。确认增益后可比较调前反馈。'
+      :'归一化模拟系数 · 简化模型。确认后对比同一目标下的调前反馈。';
     el('file-controls').hidden=mode!=='replay';
     text('source-note',mode==='live'?protocol.value==='text'?'实时串口 · 原始文本。要看 ENC4 波形，请先切换解析方式。':
         protocol.value==='enc4'?'实时串口 · ENC4 只读。有效行到达后可按列查看。':

@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FOC／PID 上位机</title>
-<link rel="stylesheet" href="serial.css?v=p83-ef293b36">
-<link rel="stylesheet" href="monitor.css?v=p83-ef293b36">
-<script defer src="serial-chart.js?v=p83-ef293b36"></script>
-<script defer src="pid-simulation.js?v=p83-ef293b36"></script>
-<script defer src="drive-model.js?v=p83-ef293b36"></script>
-<script defer src="read-only-serial.js?v=p83-ef293b36"></script>
-<script defer src="channel-stream.js?v=p83-ef293b36"></script>
-<script defer src="response-model.js?v=p83-ef293b36"></script>
-<script defer src="monitor.js?v=p83-ef293b36"></script>
+<link rel="stylesheet" href="serial.css?v=p84-be3bd6be">
+<link rel="stylesheet" href="monitor.css?v=p84-be3bd6be">
+<script defer src="serial-chart.js?v=p84-be3bd6be"></script>
+<script defer src="pid-simulation.js?v=p84-be3bd6be"></script>
+<script defer src="drive-model.js?v=p84-be3bd6be"></script>
+<script defer src="read-only-serial.js?v=p84-be3bd6be"></script>
+<script defer src="channel-stream.js?v=p84-be3bd6be"></script>
+<script defer src="response-model.js?v=p84-be3bd6be"></script>
+<script defer src="monitor.js?v=p84-be3bd6be"></script>
 </head>
 <body>
 <main class="monitor">
@@ -23,13 +23,13 @@
     <button type="button" data-source="replay" aria-pressed="false">本地回放</button>
     <button type="button" data-source="simulation" aria-pressed="true">离线模拟调参</button>
   </nav>
-    <a href="protocol.html?v=p83-ef293b36">协议与说明 ↗</a>
+    <div class="resources"><a href="protocol.html?v=p84-be3bd6be#modules">遥测代码下载</a><a href="protocol.html?v=p84-be3bd6be">协议与说明 ↗</a></div>
   </header>
   <div class="monitor-grid">
     <section class="card settings" aria-labelledby="connection-heading">
       <h2 id="connection-heading" hidden>连接与配置</h2>
       <div class="toolbar monitor-toolbar">
-        <label>电机 <select id="kind"><option value="foc">三相 FOC</option><option value="position">闭环步进／位置环</option></select></label>
+        <label>电机 <select id="kind"><option value="foc">三相 FOC</option><option value="position">闭环步进／位置环</option><option value="brushed">有刷直流／闭环</option></select></label>
         <label id="baud-label" hidden>波特率 <select id="baud"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option selected>115200</option><option>230400</option><option>460800</option><option>921600</option></select></label>
         <label id="protocol-label" hidden>解析 <select id="protocol"><option value="text">原始文本</option><option value="enc4">ENC4 / 逗号分隔 · 只读</option><option value="json">通用 JSON 遥测 v1</option><option value="atk">正点原子 ATK PID · 只读</option></select></label>
         <label id="crc-label" hidden>CRC 传输顺序 <select id="crc-order"><option value="high">高字节在前</option><option value="low">低字节在前</option></select></label>
@@ -96,7 +96,7 @@
           </select></label>
           <button id="apply" type="button" class="primary" disabled>预览并应用增益</button>
         </div>
-        <p id="tune-hint"></p><p class="model-note">归一化模拟系数 · 简化模型<br>确认后对比同一目标下的调前反馈。</p>
+        <p id="tune-hint"></p><p class="model-note" id="model-note">归一化模拟系数 · 简化模型<br>确认后对比同一目标下的调前反馈。</p>
       </div>
     </section>
     <section class="card logs" aria-labelledby="log-heading">

@@ -10,13 +10,18 @@ const DriveModel = (() => {
       {name:'转速',unit:'RPM',fields:[['target_rpm','目标转速'],['actual_rpm','实际转速']]},
       {name:'d/q 电流',unit:'A',fields:[['target_id_a','目标 Id'],['actual_id_a','反馈 Id'],['target_iq_a','目标 Iq'],['actual_iq_a','反馈 Iq']]}
     ]},
+    brushed:{name:'有刷直流／闭环',loops:{position:'位置环',speed:'速度环',armature:'电枢电流环'},groups:[
+      {name:'位置',unit:'°',fields:[['target_deg','目标位置'],['encoder_deg','反馈位置']]},
+      {name:'转速',unit:'RPM',fields:[['target_rpm','目标转速'],['actual_rpm','反馈转速']]},
+      {name:'电枢电流',unit:'A',fields:[['target_armature_a','目标电流'],['actual_armature_a','反馈电流']]}
+    ]},
     position:{name:'闭环步进／位置环',loops:{position:'位置环'},groups:[
       {name:'位置',unit:'°',fields:[['target_deg','目标位置'],['encoder_deg','编码器实际位置']]},
       {name:'跟随误差',unit:'°',fields:[['error_deg','跟随误差']]}
     ]}
   };
   const keys = kind=>kinds[kind].groups.flatMap(group=>group.fields.map(([key])=>key));
-  const hasKind = name=>Object.hasOwn(kinds,name);
+  const hasKind = name=>typeof name==='string' && Object.hasOwn(kinds,name);
   const object = value=>value && typeof value==='object' && !Array.isArray(value);
   const validValue = value=>Number.isFinite(value) && Math.abs(value)<=1e9;
   const validTime = time=>Number.isFinite(time) && time>=0 && time<=1e12;
@@ -64,6 +69,16 @@ const DriveModel = (() => {
   }
 
   function example(kind) {
+    if(kind==='brushed'){
+      const positions=[0,3,14,28,39,44,45,46,45,45,45,45];
+      const rates=[0,30,72,69,35,16,4,0,-2,0,0,0];
+      const currents=[0,0.8,0.72,null,0.32,0.12,0,-0.1,-0.02,0,0,0];
+      return positions.map((angle,i)=>({
+        t_ms:i*100,target_deg:i?45:0,encoder_deg:angle,
+        target_rpm:[0,75,75,75,30,15,0,0,0,0,0,0][i],actual_rpm:rates[i],
+        target_armature_a:[0,0.8,0.7,0.6,0.3,0.1,0,-0.1,0,0,0,0][i],actual_armature_a:currents[i]
+      }));
+    }
     if(kind==='position'){
       const targets=[0,15,30,45,60,60,45,30,20,10,0,0];
       const positions=[0,9,24,38,54,61,51,null,23,14,4,1];
@@ -79,7 +94,7 @@ const DriveModel = (() => {
 
   function simulator(kind) {
     return Object.fromEntries(Object.keys(kinds[kind].loops).map(loop=>[loop,
-      PidSimulation.simulatedDevice(['id','iq'].includes(loop)?'PI':'PID',loop==='speed'?'speed':loop==='position'?'position':'current')]));
+      PidSimulation.simulatedDevice(['id','iq','armature'].includes(loop)?'PI':'PID',loop==='speed'?'speed':loop==='position'?'position':'current')]));
   }
 
   function readLog(raw,kind) {
@@ -108,7 +123,7 @@ const DriveModel = (() => {
     const responseLoop=data.responseLoop??null;
     const fields=keys(kind);
     if(responseLoop!==null){
-      if(raw.schema!==logSchema || !Object.hasOwn(kinds[kind].loops,responseLoop)) throw new Error('合成响应的环路不匹配');
+      if(raw.schema!==logSchema || typeof responseLoop!=='string' || !Object.hasOwn(kinds[kind].loops,responseLoop)) throw new Error('合成响应的环路不匹配');
       fields.push('response_error','before_feedback');
       origin='本地回放 · 合成响应记录';
     }
@@ -116,6 +131,8 @@ const DriveModel = (() => {
     const samples=data.samples.map(row=>{
       if (!object(row) || !validTime(row.t_ms) || row.t_ms<=previous) throw new Error('样本时间无效或未严格递增');
       previous=row.t_ms;
+      if(kind==='brushed' && (Object.keys(row).some(key=>key!=='t_ms'&&!fields.includes(key)) ||
+        keys(kind).every(key=>row[key]==null))) throw new Error('有刷日志含未知字段或缺少有效信号');
       const sample={t_ms:previous};
       for(const key of fields){
         const value=row[key]??null;

@@ -104,3 +104,14 @@ nav button{padding:8px 4px}
 .raw-mode #traces,.raw-mode .seek,.raw-mode #signals{display:none}
 #readout{font-variant-numeric:tabular-nums}
 #charts svg:focus-visible{outline:1px solid var(--active)}
+
+.resources{display:flex;margin-left:auto;align-items:center;gap:1rem}
+.resources a:first-child{color:#e0edf6;border-bottom:1px solid #627588}
+@media(max-width:540px){
+  .resources{gap:.6rem;font-size:12px}
+  .monitor-header h1{font-size:15px;gap:5px}
+  .monitor-header h1 svg{width:23px}
+  .monitor-header{padding-top:7px}
+  #charts:has(figure:nth-child(3)) figure{min-height:151px}
+  #traces{gap:5px 9px}
+}

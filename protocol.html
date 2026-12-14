@@ -1,17 +1,27 @@
 <!doctype html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FOC／PID 上位机 · 试用说明</title><link rel="stylesheet" href="serial.css?v=p83-ef293b36">
-<style>main{max-width:55rem}h2{font-size:1.12rem}main p+ p{margin-top:.7rem}pre{overflow:auto;background:#101b2c;padding:.7rem;border-radius:8px}a{color:#ace8ff}code{overflow-wrap:anywhere}li{margin-bottom:.5rem}</style>
+<title>FOC／PID 上位机 · 试用说明</title><link rel="stylesheet" href="serial.css?v=p84-be3bd6be">
+<style>main{max-width:55rem}h2{font-size:1.12rem}main p+ p{margin-top:.7rem}pre{overflow:auto;background:#101b2c;padding:.7rem;border-radius:8px}a{color:#ace8ff}
+#modules a{display:inline-block;background:#95efda;color:#0c2725;text-decoration:none;font-weight:600;padding:.5rem .8rem;border-radius:5px}
+#modules .module{display:flex;align-items:center;gap:.6rem 1rem;flex-wrap:wrap;margin:1rem 0}
+#modules p{line-height:1.55}header{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between}code{overflow-wrap:anywhere}li{margin-bottom:.5rem}</style>
 </head>
 <body><main>
 <header><h1>试用说明与遥测格式</h1><a href="index.html">返回上位机</a></header>
+<section id="modules" class="card">
+<h2>电机遥测代码下载</h2>
+<div class="module"><a id="download-v2" href="motor-telemetry-v2.zip?v=p84-be3bd6be" download>下载 C99 模块 v2</a><span>有刷直流闭环、三相 FOC、闭环步进</span></div>
+<div class="module"><a id="download-v1" href="motor-telemetry-v1.zip?v=p84-be3bd6be" download>下载原版 v1</a><span>仅三相 FOC、闭环步进</span></div>
+<p>两个版本都编码为 <code>drive-telemetry/v1</code> 逐行 JSON。下载后按包内 README 接入已有固件的上报任务。模块只编码采样值，UART 由板端工程提供。使用已有 ENC4 输出的设备可直接选择对应解析。</p>
+<p>看波形时选相同电机类别、通用 JSON 遥测 v1 和设备波特率，再手动选择串口。网页的增益修改仅作用于离线模拟。</p>
+</section>
 <section class="card">
 <h2>波形与调参</h2>
-<p>默认播放合成响应。FOC 显示速度和 Id/Iq 电流，位置环显示角度和误差。各环由独立简化模型驱动。确认模拟增益后，调前反馈从同一状态继续按旧参数运行，可与同一目标下的新反馈比较。</p>
+<p>默认播放合成响应。FOC 显示速度和 Id/Iq 电流，闭环步进显示角度和误差。有刷直流按位置、速度、电枢电流分图，同步显示目标与反馈，位置和速度用 PID，电流用 PI。各环由独立简化模型驱动。确认模拟增益后，调前反馈从同一状态继续按旧参数运行，可与同一目标下的新反馈比较。</p>
 <p>勾选通道，选择 X 时间窗口。Y 轴可按各图自动缩放或锁定当前范围。单击曲线或拖动游标会暂停画面，继续后回到最新样本。模拟与串口暂停期间仍记录数据，下载 JSON 包含整个保留范围。切换来源前请先保存日志。</p>
 <ol>
-<li>完整解压并双击根目录 <code>index.html</code>。首页即显示「合成示例 · 非实机」波形。选三相 FOC 或闭环步进／位置环，也可从「本地回放」打开日志。</li>
+<li>完整解压并双击根目录 <code>index.html</code>。首页即显示「合成示例 · 非实机」波形。选三相 FOC、闭环步进／位置环或有刷直流／闭环，也可从「本地回放」打开日志。</li>
 <li>选「离线模拟调参」，读取模拟增益，再改值并确认。只有匹配的 ACK 与读回均有效才显示模拟成功。之后同一图比较本次反馈和调前反馈。阶跃响应由简化模型计算，增益为归一化演示系数。PID 真实写入暂未开放。</li>
 <li>Windows 桌面 Chrome／Edge 可在浏览器提供 Web Serial 时点「选择串口」，手选已知端口和已知波特率。8N1、无流控。浏览器禁止串口时可用回放，也可在可信 HTTPS 环境打开同一静态网页。手机可看回放。</li>
 </ol>
@@ -36,16 +46,18 @@
 <h2>当前通用串口遥测 v1</h2>
 <p>只有设备确实输出下列协议时，才选「通用 JSON 遥测 v1」。每条 UTF-8 JSON 对象独占一行，用 LF 或 CRLF 结束。无标题行。</p>
 <pre>{"schema":"drive-telemetry/v1","kind":"foc","t_ms":0,"target_rpm":650,"actual_rpm":0,"actual_id_a":0,"actual_iq_a":0.3}
-{"schema":"drive-telemetry/v1","kind":"position","t_ms":20,"target_deg":15,"encoder_deg":12,"error_deg":3}</pre>
+{"schema":"drive-telemetry/v1","kind":"position","t_ms":20,"target_deg":15,"encoder_deg":12,"error_deg":3}
+{"schema":"drive-telemetry/v1","kind":"brushed","t_ms":30,"target_deg":45,"encoder_deg":42.5,"target_rpm":500,"actual_rpm":480,"target_armature_a":1.25,"actual_armature_a":0}</pre>
 <ul>
 <li><code>schema</code>、<code>kind</code>、<code>t_ms</code> 必填。每个会话的时间用非负毫秒数并严格递增，上限 10¹² ms。设备时间重置后请清空或重连。类别须匹配页面选定的电机。</li>
 <li><code>foc</code> 支持 <code>target_rpm</code>、<code>actual_rpm</code>（RPM），<code>target_id_a</code>、<code>actual_id_a</code>、<code>target_iq_a</code>、<code>actual_iq_a</code>（A）。</li>
 <li><code>position</code> 支持 <code>target_deg</code>、<code>encoder_deg</code> 和 <code>error_deg</code>（角度 °）。跟随误差按设备明确报出的值显示。没有该字段时留缺测。</li>
+<li><code>brushed</code> 支持目标位置 <code>target_deg</code>、反馈位置 <code>encoder_deg</code>（°），目标转速 <code>target_rpm</code>、反馈转速 <code>actual_rpm</code>（RPM），目标电枢电流 <code>target_armature_a</code>、反馈电枢电流 <code>actual_armature_a</code>（A）。只提供有依据的信号，缺测可省略或填 null。</li>
 <li>至少一个信号须是有限 JSON 数字，绝对值不超过 10⁹。0 是有效值，其他信号可缺省或设为 null。字符串数字、未知键、错类别、超长行和时间不递增都计为无效帧。未完成行等待下一次接收。</li>
 </ul>
 <p>保留最近 800 个串口或模拟样本、32768 个已解码文本字符和最近 120 条界面事件。下载范围是当前保留的数据。实时接收的缓存尚未填满窗口时，零时刻之前的网格留空。超过两秒没有有效新帧时保留末帧并提示等候。实时暂停只冻结图表，仍接收并记录新数据。回放兼容这版 JSON，以及三相 FOC 模式下的 P80 导出和 P31 合成日志。导入文件来源由用户核对。</p>
 </section>
 <section class="card"><h2>给维护者</h2>
-<p><code>read-only-serial.js</code> 封装用户选口、打开、接收与释放。<code>drive-model.js</code> 独立校验遥测和回放。<code>channel-stream.js</code> 处理 ENC4、ATK 及通道日志。<code>pid-simulation.js</code> 的内存设备与 <code>response-model.js</code> 的响应计算独立于串口传输。<code>monitor.js</code> 绑定页面，<code>serial-chart.js</code> 继续复用 P80 绘图。</p>
+<p><code>read-only-serial.js</code> 封装用户选口、打开、接收与释放。<code>drive-model.js</code> 独立校验遥测和回放。<code>channel-stream.js</code> 处理 ENC4、ATK 及通道日志。<code>pid-simulation.js</code> 的内存设备与 <code>response-model.js</code> 的响应计算独立于串口传输。<code>monitor.js</code> 绑定页面，<code>serial-chart.js</code> 按单位分图并共用时间窗。</p>
 <p>全部文件在一个目录内。后续合并时可整体放入站点子目录接导航。静态部署使用 HTTPS 路径，不需要后端。页面无远程资源与自动串口命令。</p>
 </section></main></body></html>
