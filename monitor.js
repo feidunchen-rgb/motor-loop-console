@@ -17,39 +17,104 @@
   const mappings={};
   let profiles=[], channelReplay=null, channelViewKey='', responseLoop=null;
   let atk=new channels.AtkFrames(crcOrder.value), receiveStart=performance.now();
-  let traces=new Map();
   const channelFormat=()=>mode==='live' && Object.hasOwn(channels.formats,protocol.value) ? protocol.value : channelReplay?.format;
   const mapping=format=>mode==='replay'?channelReplay.mapping:mappings[format];
   const channelName=(format,index)=>mapping(format).names[index]
     ? channels.formats[format].name(index)+' · '+mapping(format).names[index] : channels.formats[format].name(index);
   const valueAt=(row,key)=>typeof key==='number'?row.values[key]:row[key];
-  const color=index=>'line-'+index;
 
   for(const format of Object.keys(channels.formats)){
     try{mappings[format]=channels.settings(JSON.parse(localStorage.getItem('p82-channels-'+format)),format);}
     catch{mappings[format]=channels.settings(null,format);}
   }
 
+  let simulation=null,simTimer=null,channelCount=0,staleTimer=null;
+  const changes=new Map();
+  let replayIndex=null,cursorIndex=null,channelSignature='',plotSignature='';
+  const hidden=new Set(),lockedRanges=new Map();
+  const windowSize=el('window'), range=el('range');
+  const running=()=>mode==='replay'?replayTimer!==null:!frozen;
+
+  const signalColors={
+    target_rpm:0,actual_rpm:1,response_error:2,target_id_a:3,actual_id_a:4,target_iq_a:5,
+    actual_iq_a:6,before_feedback:7,target_deg:0,encoder_deg:1,error_deg:2
+  };
+
   function graphGroups(){
     const format=channelFormat();
     if(format) return [{name:channels.formats[format].label,unit:'原始值',
-      fields:mapping(format).selected.map(index=>[index,channelName(format,index)])}];
-    if(responseLoop) return [ResponseModel.group(responseLoop)];
-    return model.kinds[kind.value].groups;
+      fields:Array.from({length:channelCount},(_,index)=>[index,channelName(format,index)])}];
+    if(mode==='live'&&protocol.value==='text') return [];
+    const groups=model.kinds[kind.value].groups.map(group=>({...group,fields:[...group.fields]}));
+    if(responseLoop){
+      if(kind.value==='position') groups.pop();
+      const group=groups.find(group=>group.unit===ResponseModel.loops[responseLoop].unit);
+      group.fields.push(['response_error',model.kinds[kind.value].loops[responseLoop]+'误差']);
+      if(visible.some(row=>row.before_feedback!=null)) group.fields.push(['before_feedback','调前反馈']);
+    }
+    return groups;
   }
+
+  function isSelected(key){
+    return channelFormat()?mapping(channelFormat()).selected.includes(key):!hidden.has(key);
+  }
+
+  function selectChannels(keys,checked){
+    const format=channelFormat();
+    if(format){
+      const settings=mapping(format);
+      const next=new Set(settings.selected);
+      for(const key of keys) checked?next.add(key):next.delete(key);
+      settings.selected=[...next].sort((a,b)=>a-b);
+      saveMapping(format);
+    }else{
+      for(const key of keys) checked?hidden.delete(key):hidden.add(key);
+    }
+    channelSignature='';
+    draw();
+  }
+
+  function updateTraces(fields){
+    const key=JSON.stringify(fields.map(field=>[field.key,field.label,field.index]));
+    if(channelSignature===key) return;
+    channelSignature=key;
+    const strip=el('traces');
+    strip.replaceChildren();
+    for(const field of fields){
+      const row=document.createElement('label');
+      const check=document.createElement('input');
+      check.type='checkbox';
+      check.checked=isSelected(field.key);
+      check.addEventListener('change',()=>selectChannels([field.key],check.checked));
+      row.style.color=SerialChart.color(field.index);
+      row.append(check,field.label);
+      strip.append(row);
+    }
+    for(const [index,check] of [...el('channel-rows').querySelectorAll('input[type=checkbox]')].entries()){
+      check.checked=isSelected(index);
+    }
+  }
+
+  for(const id of ['all','none']) el(id).addEventListener('click',()=>{
+    if(channelFormat()) mapping(channelFormat()).selected=[];
+    selectChannels(graphGroups().flatMap(group=>group.fields.map(([key])=>key)),id==='all');
+  });
+  windowSize.addEventListener('change',()=>{cursorIndex=null;draw();});
+  range.addEventListener('change',()=>{lockedRanges.clear();draw();});
+  window.addEventListener('resize',()=>draw());
 
   function channelControls(){
     const format=channelFormat(), host=el('channel-rows');
     el('channel-controls').hidden=!format;
-    if(!format){channelViewKey='';host.replaceChildren();return;}
+    if(!format){if(host.childElementCount) host.replaceChildren();channelViewKey='';return;}
     const meta=channels.formats[format];
     const settings=mapping(format);
-    const count=format==='atk'?meta.limit:Math.max(0,...samples.map(row=>row.values.length));
+    const count=channelCount;
     const key=mode+'|'+format+'|'+count;
     if(channelViewKey===key) return;
     channelViewKey=key;
     host.replaceChildren();
-    text('channel-note',count?'最多同时画四列。保留原列号，别名不改变数据或单位。':'收到首个有效帧后，可预览和勾选列。');
+    text('channel-note',count?'可多选。保留原列号，别名不改变数据或单位。':'收到首个有效帧后，可预览和勾选列。');
     for(let index=0;index<count;index++){
       const row=document.createElement('div'), label=document.createElement('label');
       const checkbox=document.createElement('input'), out=document.createElement('output');
@@ -57,17 +122,7 @@
       row.className='channel-row';
       checkbox.type='checkbox';
       checkbox.checked=settings.selected.includes(index);
-      checkbox.addEventListener('change',()=>{
-        if(checkbox.checked && settings.selected.length===4){
-          checkbox.checked=false;
-          text('channel-note','已选四列，取消一列后再试。');
-          return;
-        }
-        settings.selected=checkbox.checked?[...settings.selected,index]:settings.selected.filter(value=>value!==index);
-        text('channel-note','最多同时画四列。');
-        saveMapping(format);
-        draw();
-      });
+      checkbox.addEventListener('change',()=>selectChannels([index],checkbox.checked));
       label.append(checkbox,meta.name(index));
       out.dataset.column=index;
       alias.type='text';
@@ -134,72 +189,100 @@
 
   function controls(){
     const live=mode==='live';
-    el('play').disabled=live ? !samples.length : visible.length<2;
-    text('play',live?(frozen?'继续波形':'暂停波形'):(replayTimer===null?'播放':'暂停'));
-    seek.disabled=visible.length<2 || (live && !frozen);
+    if(mode==='simulation' && mocks && !tune.connected){
+      text('play','模拟已断开');
+      el('play').disabled=true;
+      return;
+    }
+    el('play').disabled=live ? !samples.length : samples.length<2;
+    text('play',mode==='replay'?(running()?'暂停':'播放'):(running()?'暂停波形':'继续波形'));
+    seek.disabled=visible.length<2;
   }
 
   function point(index){
     if(!visible.length) return;
     seek.value=index;
     const row=visible[index];
-    for(const {chart,cursor} of plots){
-      cursor.setAttribute('x1',chart.x(row.t_ms));
-      cursor.setAttribute('x2',chart.x(row.t_ms));
+    for(const plot of plots){
+      plot.cursor.setAttribute('x1',plot.x(row.t_ms));
+      plot.cursor.setAttribute('x2',plot.x(row.t_ms));
     }
-    const format=channelFormat();
     for(const out of el('channel-rows').querySelectorAll('output')){
       out.textContent=row.values?.[Number(out.dataset.column)]??'NA';
     }
-    const parts=graphGroups().flatMap(group=>group.fields.map(([key,label])=>{
+    const format=channelFormat();
+    const parts=graphGroups().flatMap(group=>group.fields.filter(([key])=>isSelected(key)).map(([key,label])=>{
       const value=valueAt(row,key);
       return label+' '+(value==null?'缺测':format?value:value.toFixed(group.unit==='A'?3:1)+' '+group.unit);
     }));
     text('readout',row.t_ms.toFixed(3)+' ms'+(parts.length?' · '+parts.join(' · '):''));
   }
 
-  function draw(){
-    visible=frozen || samples;
-    const host=el('charts'), fragment=document.createDocumentFragment();
-    plots=[];
-    const format=channelFormat();
-    channelControls();
-    for(const group of graphGroups()){
-      const present=group.fields.filter(([key])=>visible.some(row=>valueAt(row,key)!=null));
-      if(!present.length) continue;
-      const figure=document.createElement('figure'), caption=document.createElement('figcaption');
-      caption.textContent=group.name+'（'+group.unit+'）';
-      const legend=document.createElement('div');
-      legend.className='legend';
-      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-      svg.setAttribute('viewBox','0 0 760 310');
-      svg.setAttribute('role','img');
-      svg.setAttribute('aria-label',caption.textContent);
-      figure.append(caption,legend,svg);
-      fragment.append(figure);
-      const values=present.flatMap(([key])=>visible.map(row=>valueAt(row,key)).filter(value=>value!=null));
-      const ymin=Math.min(0,...values), ymax=Math.max(0,...values);
-      const chart=SerialChart.create(svg,{xmin:visible[0].t_ms,xmax:visible.at(-1).t_ms,
-        ymin,ymax:ymax===ymin?ymin+1:ymax,xLabel:format?'浏览器接收时间 (ms)':'时间 (ms)',yLabel:''});
-      for(const [i,[key,label]] of group.fields.entries()){
-        if(!present.some(([known])=>known===key)) continue;
-        SerialChart.series(chart,visible.map(row=>({time:row.t_ms,value:valueAt(row,key)??null,segment:0})),color(i));
-        const name=document.createElement('span');
-        name.className=color(i);
-        name.textContent=label+(i%2===0?'（虚线）':'');
-        legend.append(name);
-      }
-      const cursor=chart.plot('line',{y1:chart.top,y2:chart.bottom,class:'replay-cursor'});
-      plots.push({chart,cursor});
+  function inspect(index){
+    if(!visible.length) return;
+    if(mode==='replay') pauseReplay();
+    else if(!frozen) frozen=samples.slice();
+    cursorIndex=index;
+    point(index);
+    controls();
+  }
+
+  function plotClick(event,plot){
+    const offset=event.clientX-plot.svg.getBoundingClientRect().left;
+    let nearest=0;
+    for(let i=1;i<visible.length;i++){
+      if(Math.abs(plot.x(visible[i].t_ms)-offset)<Math.abs(plot.x(visible[nearest].t_ms)-offset)) nearest=i;
     }
-    host.replaceChildren(fragment);
-    text('signals',visible.length
-      ? format ? '浏览器接收时间。同批可能同刻。数值未换算，NA 留空。'
-        : responseLoop ? '简化闭环阶跃模型。调前线保留上一次已确认反馈。'
-        : '时间以设备或日志毫秒显示，缺测保留断点。'
-      : mode==='live' && protocol.value==='text'?'文本接收，未启用波形解释。':'等待有效样本。');
+    inspect(nearest);
+  }
+
+  function draw(){
+    const rows=frozen||samples;
+    const last=replayIndex??rows.length-1;
+    const end=rows[last]?.t_ms??0;
+    const extent=Number(windowSize.value);
+    const start=extent?end-extent:Math.min(rows[0]?.t_ms??0,end-1);
+    let first=last;
+    while(first>0 && rows[first-1].t_ms>=start) first--;
+    visible=last<0?[]:rows.slice(first,last+1);
+    if(mode==='simulation' && responseLoop) visible=visible.map(projectSample);
+    const host=el('charts'),format=channelFormat();
+    host.dataset.latest=end;
+    if(format) channelCount=format==='atk'?16:Math.max(channelCount,...visible.map(row=>row.values.length));
+    channelControls();
+    const groups=graphGroups();
+    const fields=groups.flatMap(group=>group.fields.map(([key,label])=>({key,label,group})));
+    fields.forEach((field,index)=>{
+      field.index=signalColors[field.key]??index;
+      field.dashed=String(field.key).startsWith('target_')||field.key==='before_feedback';
+    });
+    updateTraces(fields);
+    const selected=fields.filter(field=>isSelected(field.key));
+    for(const field of selected) field.values=visible.map(row=>valueAt(row,field.key));
+    const panes=groups.map(group=>({group,lines:selected.filter(field=>field.group===group &&
+      field.values.some(value=>value!=null))})).filter(pane=>pane.lines.length);
+    const signature=JSON.stringify(panes.map(pane=>pane.group.name));
+    if(signature!==plotSignature){
+      plotSignature=signature;
+      host.replaceChildren();
+      plots=panes.map(({group})=>{
+        const plot=SerialChart.create(host,group);
+        plot.svg.addEventListener('click',event=>plotClick(event,plot));
+        return plot;
+      });
+    }
+    panes.forEach(({group,lines},index)=>{
+      const plot=plots[index];
+      SerialChart.render(plot,visible,lines,start,end,lockedRanges.get(group.name),index);
+      if(range.value==='hold') lockedRanges.set(group.name,[plot.lo,plot.hi]);
+    });
+    const waiting=mode==='live'&&protocol.value==='text'?'原始文本 · 在日志中查看接收内容':
+      mode==='live'&&bytes?'已收数据，等待有效帧':mode==='replay'?'打开日志或载入合成示例':'等待有效样本';
+    host.dataset.empty=!visible.length?waiting:!selected.length?'已隐藏全部通道':'所选通道在当前窗口内缺测';
+    text('signals',visible.length?(format?'浏览器接收时间 · ':'')+
+      (start/1000).toFixed(3)+' – '+(end/1000).toFixed(3)+' s · '+visible.length+' 点':waiting);
     seek.max=Math.max(0,visible.length-1);
-    if(visible.length) point(mode==='live'&&!frozen?visible.length-1:Math.min(Number(seek.value),visible.length-1));
+    if(visible.length) point(Math.min(cursorIndex??visible.length-1,visible.length-1));
     else {seek.value=0;text('readout','');}
     controls();
   }
@@ -212,11 +295,21 @@
       if(!frozen) draw();
       else controls();
       paintLog();
-    },125);
+    },50);
   }
 
   function resetStream(discardPartial=false){
     const old=lines;
+    clearInterval(simTimer);
+    clearTimeout(staleTimer);
+    el('waiting').hidden=true;
+    simulation=null;
+    replayIndex=cursorIndex=null;
+    channelCount=0;
+    channelSignature='';
+    hidden.clear();
+    lockedRanges.clear();
+    range.value='auto';
     if(renderTimer!==null) clearTimeout(renderTimer);
     renderTimer=null;
     pauseReplay();
@@ -234,6 +327,7 @@
 
   function receive(buffer){
     if(mode!=='live'||phase!=='reading') return;
+    const countBefore=valid;
     bytes+=buffer.byteLength;
     const time=performance.now()-receiveStart;
     const record=(values)=>{
@@ -245,6 +339,7 @@
       const retained=buffer.subarray(Math.max(0,buffer.length-Math.floor(model.rawLimit/3)));
       raw=(raw+Array.from(retained,byte=>byte.toString(16).toUpperCase().padStart(2,'0')+' ').join('')).slice(-model.rawLimit+model.rawLimit%3);
       atk.push(buffer,record,()=>invalid++);
+      if(valid>countBefore) markFresh();
       refreshLive();
       return;
     }
@@ -264,7 +359,16 @@
         valid++;
       }catch{invalid++;}
     },()=>invalid++);
+    if(valid>countBefore) markFresh();
     refreshLive();
+  }
+
+  function markFresh(){
+    clearTimeout(staleTimer);
+    el('waiting').hidden=true;
+    staleTimer=setTimeout(()=>{
+      if(mode==='live' && phase==='reading') el('waiting').hidden=false;
+    },2000);
   }
 
   const api=window.isSecureContext ? navigator.serial : undefined;
@@ -303,7 +407,7 @@
         entry.setAttribute('aria-label','待应用 K'+key[1]);
         entry.addEventListener('input',()=>tune.setDraft(key,entry.value));
         const detail=document.createElement('small'), spec=cap.parameters[key];
-        detail.textContent=spec.min+'–'+spec.max+'（归一化模拟系数）';
+        detail.textContent='范围 '+spec.min+' – '+spec.max;
         row.append(title,out,entry,detail);
         host.append(row);
       }
@@ -324,36 +428,58 @@
     text('tune-hint',enabled?reason||'可预览待应用值。':'');
     if(enabled && message!==lastMessage){
       lastMessage=message;
-      if(current && (message.startsWith('模拟应用成功') || message.startsWith('已读取模拟'))){
-        const previous=traces.get(loop.value);
-        if(previous && cap.keys.some(key=>current[key]!==previous.gains[key])){
-          traces.set(loop.value,{after:ResponseModel.trace(loop.value,current,previous.after),gains:current});
-          showTrace();
+      if(mocks && !connected){
+        frozen=samples.slice();
+        draw();
+        el('play').disabled=true;
+        text('play','模拟已断开');
+      }
+      if(current && !pending && simulation){
+        if(simulation.update(loop.value,current)){
+          changes.set(loop.value,simulation.time);
+          log(loop.selectedOptions[0].textContent+' · '+cap.keys.map(key=>key+'='+current[key]).join(' '));
         }
       }
       log('模拟 · '+(loop.selectedOptions[0]?.textContent||'')+' · '+message);
     }
   }
 
-  function showTrace(){
-    responseLoop=loop.value;
-    if(!traces.has(responseLoop)){
-      const gains=ResponseModel.initial;
-      traces.set(responseLoop,{after:ResponseModel.trace(responseLoop,gains),gains});
-    }
-    samples=traces.get(responseLoop).after;
-    pauseReplay();
-    draw();
-    paintLog();
+  function projectSample(row){
+    const [target,actual]=ResponseModel.loops[responseLoop].fields;
+    return {...row,response_error:row[target]-row[actual],
+      before_feedback:row.t_ms>=changes.get(responseLoop)?row['previous_'+responseLoop]??null:null};
+  }
+
+  function startSimulation(){
+    simulation=new ResponseModel.Simulation(Object.keys(mocks));
+    changes.clear();
+    for(let i=0;i<=300;i++) samples.push(simulation.next());
+    let due=performance.now()+20;
+    simTimer=setInterval(()=>{
+      if(!simulation || mode!=='simulation' || !tune.connected) return;
+      const now=performance.now();
+      due=Math.max(due,now-200);
+      while(due<=now){
+        samples.push(simulation.next());
+        due+=20;
+      }
+      if(samples.length>800) samples.splice(0,samples.length-800);
+      if(!frozen) draw();
+      if(simulation.time%500<40) paintLog();
+    },40);
   }
 
   function switchLoop(){
     plan=null;
     if(dialog.open) dialog.close();
     lastMessage='';
+    if(mode==='simulation' && mocks && !tune.connected) frozen=null;
     tune.select(mode==='simulation'?mocks?.[loop.value]||null:null);
     if(mode==='simulation' && mocks){
-      showTrace();
+      responseLoop=loop.value;
+      hidden.delete('response_error');
+      hidden.delete('before_feedback');
+      draw();
       tune.read();
     }
   }
@@ -362,8 +488,8 @@
     generation++;
     resetStream();
     if(mode==='simulation'){
-      traces=new Map();
       mocks=model.simulator(kind.value);
+      startSimulation();
       switchLoop();
       log('载入合成阶跃响应。增益与实机无关。');
     } else {
@@ -382,6 +508,7 @@
   }
 
   function configure(next, stop=true){
+    if(mode!==next) windowSize.value=next==='replay'?'0':'6000';
     mode=next;
     generation++;
     if(stop && receiver.job) receiver.stop('旧连接已结束。请手动选择串口。');
@@ -391,6 +518,8 @@
     switchLoop();
     if(mode==='simulation') setExample();
     for(const button of sourceButtons) button.setAttribute('aria-pressed',String(button.dataset.source===mode));
+    el('log-details').open=mode==='live'&&protocol.value==='text';
+    document.body.classList.toggle('raw-mode',el('log-details').open);
     el('live-controls').hidden=el('port-note').hidden=mode!=='live';
     el('baud-label').hidden=el('protocol-label').hidden=mode!=='live';
     el('crc-label').hidden=mode!=='live'||protocol.value!=='atk';
@@ -423,23 +552,27 @@
     if(mode==='simulation') setExample();
   });
   el('play').addEventListener('click',()=>{
-    if(mode==='live'){
-      if(!samples.length) return;
+    if(!samples.length) return;
+    if(mode!=='replay'){
       frozen=frozen?null:samples.slice();
+      cursorIndex=null;
       draw();
-      if(frozen) point(frozen.length-1);
       return;
     }
-    if(replayTimer!==null){pauseReplay();controls();return;}
-    if(visible.length<2) return;
-    if(seek.value===seek.max) point(0);
+    if(running()){pauseReplay();controls();return;}
+    if(cursorIndex!==null) replayIndex=samples.indexOf(visible[cursorIndex]);
+    cursorIndex=null;
+    if(replayIndex===null || replayIndex>=samples.length-1) replayIndex=0;
+    const start=performance.now()-samples[replayIndex].t_ms;
     replayTimer=setInterval(()=>{
-      point(Math.min(Number(seek.value)+1,Number(seek.max)));
-      if(seek.value===seek.max){pauseReplay();controls();}
-    },100);
-    controls();
+      const target=performance.now()-start;
+      while(replayIndex<samples.length-1 && samples[replayIndex+1].t_ms<=target) replayIndex++;
+      if(replayIndex===samples.length-1) pauseReplay();
+      draw();
+    },40);
+    draw();
   });
-  seek.addEventListener('input',()=>{pauseReplay();point(Number(seek.value));controls();});
+  seek.addEventListener('input',()=>inspect(Number(seek.value)));
 
   el('open-file').addEventListener('click',()=>{if(mode==='replay') el('file').click();});
   el('file').addEventListener('change',async()=>{
@@ -467,10 +600,15 @@
   el('export').addEventListener('click',()=>{
     if(!(raw || samples.length || events.length)) return;
     const format=channelFormat();
+    const exportRows=mode==='simulation'?samples.map(row=>{
+      const record=projectSample(row);
+      for(const key of Object.keys(mocks)) delete record['previous_'+key];
+      return record;
+    }):samples;
     const contents=format?{schema:channels.schema,protocol:format,timeBase:'browser-receive-ms',
       crcOrder:format==='atk'?(channelReplay?.crcOrder||crcOrder.value):null,
       mapping:mapping(format),rawText:raw,samples,events}
-      :{schema:model.logSchema,kind:kind.value,source:mode,responseLoop,rawText:raw,samples,events};
+      :{schema:model.logSchema,kind:kind.value,source:mode,responseLoop,rawText:raw,samples:exportRows,events};
     const href=URL.createObjectURL(new Blob([JSON.stringify(contents,null,2)],{type:'application/json;charset=utf-8'}));
     const a=document.createElement('a');
     a.href=href;a.download='drive-monitor-'+(format||kind.value)+'.json';a.click();

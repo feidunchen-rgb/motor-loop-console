@@ -4,30 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FOC／PID 上位机</title>
-<link rel="stylesheet" href="serial.css?v=p82-823991fb">
-<link rel="stylesheet" href="monitor.css?v=p82-823991fb">
-<script defer src="serial-chart.js?v=p82-823991fb"></script>
-<script defer src="pid-simulation.js?v=p82-823991fb"></script>
-<script defer src="drive-model.js?v=p82-823991fb"></script>
-<script defer src="read-only-serial.js?v=p82-823991fb"></script>
-<script defer src="channel-stream.js?v=p82-823991fb"></script>
-<script defer src="response-model.js?v=p82-823991fb"></script>
-<script defer src="monitor.js?v=p82-823991fb"></script>
+<link rel="stylesheet" href="serial.css?v=p83-ef293b36">
+<link rel="stylesheet" href="monitor.css?v=p83-ef293b36">
+<script defer src="serial-chart.js?v=p83-ef293b36"></script>
+<script defer src="pid-simulation.js?v=p83-ef293b36"></script>
+<script defer src="drive-model.js?v=p83-ef293b36"></script>
+<script defer src="read-only-serial.js?v=p83-ef293b36"></script>
+<script defer src="channel-stream.js?v=p83-ef293b36"></script>
+<script defer src="response-model.js?v=p83-ef293b36"></script>
+<script defer src="monitor.js?v=p83-ef293b36"></script>
 </head>
 <body>
 <main class="monitor">
   <header class="monitor-header">
-    <div><h1>FOC／PID 上位机</h1><p>三相 FOC 与闭环步进监看</p></div>
-    <a href="protocol.html">遥测格式与试用说明</a>
-  </header>
+    <h1><svg width="34" height="24" viewBox="0 0 34 24" aria-hidden="true"><path d="M1 13h7l4-10 6 18 5-14 3 6h7" stroke="currentColor" fill="none" stroke-width="2.5" stroke-linejoin="round"/></svg>FOC / PID 上位机</h1>
   <nav id="source-controls" aria-label="数据来源">
     <button type="button" data-source="live" aria-pressed="false">实时串口 · 只读</button>
     <button type="button" data-source="replay" aria-pressed="false">本地回放</button>
     <button type="button" data-source="simulation" aria-pressed="true">离线模拟调参</button>
   </nav>
+    <a href="protocol.html?v=p83-ef293b36">协议与说明 ↗</a>
+  </header>
   <div class="monitor-grid">
     <section class="card settings" aria-labelledby="connection-heading">
-      <h2 id="connection-heading">连接与配置</h2>
+      <h2 id="connection-heading" hidden>连接与配置</h2>
       <div class="toolbar monitor-toolbar">
         <label>电机 <select id="kind"><option value="foc">三相 FOC</option><option value="position">闭环步进／位置环</option></select></label>
         <label id="baud-label" hidden>波特率 <select id="baud"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option selected>115200</option><option>230400</option><option>460800</option><option>921600</option></select></label>
@@ -61,12 +61,16 @@
       <div class="toolbar monitor-toolbar">
         <h2 id="scope-heading">波形</h2>
         <span id="wave-source" class="wave-source">合成示例 · 非实机</span>
+        
         <button id="play" type="button" disabled>暂停波形</button>
-        <label class="seek">样本 <input id="seek" type="range" min="0" max="0" value="0" disabled></label>
+        <label>X 窗口 <select id="window"><option value="250">250 ms</option><option value="1000">1 s</option><option value="3000">3 s</option><option value="6000" selected>6 s</option><option value="12000">12 s</option><option value="0">全部缓存</option></select></label>
+        <label>Y 轴 <select id="range"><option value="auto">自动范围</option><option value="hold">锁定范围</option></select></label>
+        <button id="all">全选</button><button id="none">全隐藏</button>
       </div>
-      <p id="signals"></p>
-      <output id="readout"></output>
+      <div id="traces"></div>
       <div id="charts"></div>
+      <div class="meter"><label class="seek">游标 <input id="seek" type="range" min="0" max="0" value="0" disabled></label><span id="waiting" hidden>已超过 2 秒没有新样本，等待有效帧</span><span id="signals"></span></div>
+      <output id="readout"></output>
       <details id="channel-controls" class="profile" hidden>
         <summary>查看各列、选曲线或改显示名</summary>
         <p id="channel-note" role="status"></p>
@@ -74,35 +78,36 @@
       </details>
     </section>
     <section id="tune-card" class="card" aria-labelledby="tune-heading">
-      <h2 id="tune-heading">PID／PI 模拟调参</h2>
+      <h2 id="tune-heading">模拟调参</h2>
       <p id="tune-state" role="status"></p>
       <div id="tune-controls" hidden>
         <div class="toolbar monitor-toolbar">
           <label>环路 <select id="loop"></select></label>
-          <button id="read" type="button" disabled>读取模拟增益</button>
-          <button id="mock-reset" type="button">重置模拟设备</button>
+          <button id="read" type="button" disabled>读取增益</button>
+          <button id="mock-reset" type="button">重置模拟</button>
         </div>
+        <div class="gain-head"><span>参数</span><span>当前值</span><span>待应用</span></div>
         <div id="gains"></div>
         <div class="toolbar monitor-toolbar">
-          <label>模拟处理 <select id="scenario">
+          <label>模拟应答 <select id="scenario">
             <option value="success">ACK ＋ 匹配读回</option><option value="reject">拒绝</option>
             <option value="timeout">超时</option><option value="disconnect">断线</option>
             <option value="ack-only">只有 ACK</option><option value="mismatch">读回不匹配</option>
           </select></label>
-          <button id="apply" type="button" class="primary" disabled>预览并确认模拟发送</button>
+          <button id="apply" type="button" class="primary" disabled>预览并应用增益</button>
         </div>
-        <p id="tune-hint"></p>
+        <p id="tune-hint"></p><p class="model-note">归一化模拟系数 · 简化模型<br>确认后对比同一目标下的调前反馈。</p>
       </div>
     </section>
-    <section class="card" aria-labelledby="log-heading">
+    <section class="card logs" aria-labelledby="log-heading">
       <div class="toolbar monitor-toolbar">
-        <h2 id="log-heading">接收与日志</h2>
+        <h2 id="log-heading">接收与日志</h2><p id="receive-status"></p>
         <button id="clear" type="button">清空</button>
         <button id="export" type="button" disabled>下载日志 JSON</button>
       </div>
-      <p id="receive-status"></p>
+      <details id="log-details"><summary>查看原始数据和事件</summary>
       <pre id="raw" aria-label="原始串口文本" hidden></pre>
-      <ol id="events" aria-label="本次事件"></ol>
+      <ol id="events" aria-label="本次事件"></ol></details>
     </section>
   </div>
   <dialog id="confirm" aria-labelledby="confirm-title">

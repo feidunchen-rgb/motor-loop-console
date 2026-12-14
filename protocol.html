@@ -1,13 +1,15 @@
 <!doctype html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FOC／PID 上位机 · 试用说明</title><link rel="stylesheet" href="serial.css">
+<title>FOC／PID 上位机 · 试用说明</title><link rel="stylesheet" href="serial.css?v=p83-ef293b36">
 <style>main{max-width:55rem}h2{font-size:1.12rem}main p+ p{margin-top:.7rem}pre{overflow:auto;background:#101b2c;padding:.7rem;border-radius:8px}a{color:#ace8ff}code{overflow-wrap:anywhere}li{margin-bottom:.5rem}</style>
 </head>
 <body><main>
 <header><h1>试用说明与遥测格式</h1><a href="index.html">返回上位机</a></header>
 <section class="card">
-<h2>快速试用</h2>
+<h2>波形与调参</h2>
+<p>默认播放合成响应。FOC 显示速度和 Id/Iq 电流，位置环显示角度和误差。各环由独立简化模型驱动。确认模拟增益后，调前反馈从同一状态继续按旧参数运行，可与同一目标下的新反馈比较。</p>
+<p>勾选通道，选择 X 时间窗口。Y 轴可按各图自动缩放或锁定当前范围。单击曲线或拖动游标会暂停画面，继续后回到最新样本。模拟与串口暂停期间仍记录数据，下载 JSON 包含整个保留范围。切换来源前请先保存日志。</p>
 <ol>
 <li>完整解压并双击根目录 <code>index.html</code>。首页即显示「合成示例 · 非实机」波形。选三相 FOC 或闭环步进／位置环，也可从「本地回放」打开日志。</li>
 <li>选「离线模拟调参」，读取模拟增益，再改值并确认。只有匹配的 ACK 与读回均有效才显示模拟成功。之后同一图比较本次反馈和调前反馈。阶跃响应由简化模型计算，增益为归一化演示系数。PID 真实写入暂未开放。</li>
@@ -22,11 +24,11 @@
 <li>收到完整 <code>ENC4,</code> 行后，展开「查看各列、选曲线或改显示名」。先看列号与原始值，再勾选已核对的列。可改显示名，列号始终保留。</li>
 <li>行以 LF 或 CRLF 结束。<code>ENC4,0,-12.5,NA</code> 是合成示例。0 与负值保留，<code>NA</code> 断线；空列、非有限数值、绝对值超过 9007199254740991 的值及超过 32 列的行会被拒绝。单位和信号含义由设备资料确认。浏览器按接收时间绘图，同次读取的帧可能同刻。</li>
 </ol>
-<p>默认选前三列，最多同时显示四列。列选择和别名在允许本地保存的浏览器内记住，与 ATK 设置分开。可以暂停画面，再用样本滑块核对每列。下载的 JSON 可从「本地回放」打开。</p>
+<p>默认选前三列。支持 1–32 列同时勾选，通道条可全选或全隐藏。列选择和别名在允许本地保存的浏览器内记住，与 ATK 设置分开。可以暂停画面，再用样本滑块核对每列。下载的 JSON 可从「本地回放」打开。</p>
 </section>
 <section class="card">
 <h2>正点原子 ATK PID 波形 · 只读</h2>
-<p>仅在设备明确输出 ATK PID <code>0x30</code> 时选择。按《PID 调试助手通讯协议》V1.00 表 2.1 和 4.1，支持帧头 C5、类别 30、32 字节数据、CRC-16/MODBUS 和帧尾 5C。16 路按高字节在前的有符号 int16 读出，默认叫 CH1–CH16，横轴为浏览器接收毫秒。</p>
+<p>仅在设备明确输出 ATK PID <code>0x30</code> 时选择。按《PID 调试助手通讯协议》V1.00 表 2.1 和 4.1，支持帧头 C5、类别 30、32 字节数据、CRC-16/MODBUS 和帧尾 5C。16 路按高字节在前的有符号 int16 读出，默认叫 CH1–CH16，支持 16 路同时查看，横轴为浏览器接收毫秒。</p>
 <p>CRC 覆盖帧头、类别和数据。文档未明确线上两字节先后，界面默认高字节先传，可手动改为低字节先传。每次严格按所选顺序校验。设备字节序和实机兼容性仍待核对。</p>
 <p>已收字节却没有有效帧时，检查波特率、协议与 CRC 顺序。实机调参前需有设备型号、真实帧或对应固件、PID 槽与环路映射、参数范围、允许写入的设备状态及可核对的读回行为。</p>
 </section>
@@ -41,7 +43,7 @@
 <li><code>position</code> 支持 <code>target_deg</code>、<code>encoder_deg</code> 和 <code>error_deg</code>（角度 °）。跟随误差按设备明确报出的值显示。没有该字段时留缺测。</li>
 <li>至少一个信号须是有限 JSON 数字，绝对值不超过 10⁹。0 是有效值，其他信号可缺省或设为 null。字符串数字、未知键、错类别、超长行和时间不递增都计为无效帧。未完成行等待下一次接收。</li>
 </ul>
-<p>保留最近 800 个串口样本、32768 个已解码文本字符和最近 120 条界面事件。下载范围是当前保留的数据。实时暂停只冻结图表，仍接收并记录新数据。回放兼容这版 JSON，以及三相 FOC 模式下的 P80 导出和 P31 合成日志。导入文件来源由用户核对。</p>
+<p>保留最近 800 个串口或模拟样本、32768 个已解码文本字符和最近 120 条界面事件。下载范围是当前保留的数据。实时接收的缓存尚未填满窗口时，零时刻之前的网格留空。超过两秒没有有效新帧时保留末帧并提示等候。实时暂停只冻结图表，仍接收并记录新数据。回放兼容这版 JSON，以及三相 FOC 模式下的 P80 导出和 P31 合成日志。导入文件来源由用户核对。</p>
 </section>
 <section class="card"><h2>给维护者</h2>
 <p><code>read-only-serial.js</code> 封装用户选口、打开、接收与释放。<code>drive-model.js</code> 独立校验遥测和回放。<code>channel-stream.js</code> 处理 ENC4、ATK 及通道日志。<code>pid-simulation.js</code> 的内存设备与 <code>response-model.js</code> 的响应计算独立于串口传输。<code>monitor.js</code> 绑定页面，<code>serial-chart.js</code> 继续复用 P80 绘图。</p>

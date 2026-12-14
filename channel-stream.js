@@ -67,7 +67,7 @@ const ChannelStream = (() => {
     const names=Array.isArray(raw?.names) ? Array.from(raw.names.slice(0,limit),name=>
       typeof name==='string'?name.trim().slice(0,24):'') : [];
     const selected=Array.isArray(raw?.selected)
-      ? [...new Set(raw.selected.filter(n=>Number.isInteger(n)&&n>=0&&n<limit))].slice(0,4) : [0,1,2];
+      ? [...new Set(raw.selected.filter(n=>Number.isInteger(n)&&n>=0&&n<limit))].slice(0,limit) : [0,1,2];
     return {names,selected};
   }
 
