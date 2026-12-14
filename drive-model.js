@@ -105,19 +105,26 @@ const DriveModel = (() => {
     if(!Array.isArray(data.samples) || data.samples.length>sampleLimit || !Array.isArray(data.events) ||
       data.events.length>eventLimit || data.events.some(e=>typeof e!=='string' || e.length>320) ||
       (data.rawText!==undefined && (typeof data.rawText!=='string' || data.rawText.length>rawLimit))) throw new Error('日志大小或记录格式有误');
+    const responseLoop=data.responseLoop??null;
+    const fields=keys(kind);
+    if(responseLoop!==null){
+      if(raw.schema!==logSchema || !Object.hasOwn(kinds[kind].loops,responseLoop)) throw new Error('合成响应的环路不匹配');
+      fields.push('response_error','before_feedback');
+      origin='本地回放 · 合成响应记录';
+    }
     let previous=-1;
     const samples=data.samples.map(row=>{
       if (!object(row) || !validTime(row.t_ms) || row.t_ms<=previous) throw new Error('样本时间无效或未严格递增');
       previous=row.t_ms;
       const sample={t_ms:previous};
-      for(const key of keys(kind)){
+      for(const key of fields){
         const value=row[key]??null;
         if(value!==null && !validValue(value)) throw new Error('样本含无效数值');
         sample[key]=value;
       }
       return sample;
     });
-    return {samples,events:data.events.slice(),rawText:data.rawText||'',origin};
+    return {samples,events:data.events.slice(),rawText:data.rawText||'',origin,responseLoop};
   }
 
   return {schema,logSchema,rawLimit,sampleLimit,eventLimit,kinds,hasKind,parseFrame,Lines,example,simulator,readLog};

@@ -1,11 +1,11 @@
 :root{--monitor-accent:#97edda}
-.monitor{width:min(1260px,100%);padding:clamp(.85rem,3vw,2rem)}
+.monitor{width:min(1460px,100%);padding:clamp(.85rem,3vw,2rem)}
 .monitor-header{display:flex;justify-content:space-between;gap:1rem;align-items:start;flex-wrap:wrap}
 .monitor h1{font-size:clamp(1.55rem,4vw,2.35rem)}
 .monitor a{color:#a9e6ff}
 #source-controls{display:flex;gap:.6rem;flex-wrap:wrap;margin:1.1rem 0}
 #source-controls button[aria-pressed=true]{background:var(--monitor-accent);color:#102a2d;border-color:transparent;font-weight:700}
-.monitor-grid{display:grid;gap:1rem;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:start}
+.monitor-grid{display:grid;gap:1rem;grid-template-columns:minmax(0,2.12fr) minmax(0,1fr);align-items:start}
 .monitor .settings{grid-column:1/-1}
 .monitor-grid>.card{min-width:0;margin:0}
 .monitor .card h2{font-size:1.05rem}
@@ -44,4 +44,16 @@
 #events:empty{display:none}
 @media(max-width:850px){.monitor-grid{grid-template-columns:minmax(0,1fr)}}
 
-@media(max-width:560px){#charts svg text{font-size:23px}}
+@media(max-width:560px){#charts svg text{font-size:20px}}
+
+.wave-source{color:#aee8d4;border:1px solid #457667;border-radius:1rem;padding:.2rem .6rem;font-size:.82rem}
+.wave-source[data-source=live]{color:#b1dfff;border-color:#426887}
+.wave-source[data-source=replay]{color:#ffe1a5;border-color:#7a6645}
+#scope-card,#tune-card{align-self:stretch}
+#charts:empty{min-height:7rem;border:1px dashed var(--edge);border-radius:.5rem;margin-top:.7rem}
+.channel-row{display:grid;grid-template-columns:minmax(6rem,.8fr) minmax(3rem,.65fr) minmax(5rem,1fr);gap:.55rem;align-items:center;margin:.45rem 0}
+.channel-row input[type=text]{width:100%;min-width:0}
+.channel-row output{font-variant-numeric:tabular-nums;color:#afe6ff}
+#channel-note{margin:.55rem 0}
+@media(max-width:560px){.channel-row{grid-template-columns:minmax(5rem,.85fr) minmax(2rem,.5fr) minmax(5rem,1fr);gap:.35rem}}
+.channel-row input[type=checkbox]{margin:0;flex:0 0 auto;accent-color:var(--monitor-accent)}
