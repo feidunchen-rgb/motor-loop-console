@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FOC／PID 上位机</title>
-<link rel="stylesheet" href="serial.css?v=p86b-3231619">
-<link rel="stylesheet" href="monitor.css?v=p86b-3231619">
-<script defer src="serial-chart.js?v=p86b-3231619"></script>
-<script defer src="pid-simulation.js?v=p86b-3231619"></script>
-<script defer src="drive-model.js?v=p86b-3231619"></script>
-<script defer src="read-only-serial.js?v=p86b-3231619"></script>
-<script defer src="channel-stream.js?v=p86b-3231619"></script>
-<script defer src="response-model.js?v=p86b-3231619"></script>
-<script defer src="monitor.js?v=p86b-3231619"></script>
+<link rel="stylesheet" href="serial.css?v=p87-4e9f8c5">
+<link rel="stylesheet" href="monitor.css?v=p87-4e9f8c5">
+<script defer src="serial-chart.js?v=p87-4e9f8c5"></script>
+<script defer src="tune-wire.js?v=p87-4e9f8c5"></script><script defer src="fixture.js?v=p87-4e9f8c5"></script><script defer src="pid-simulation.js?v=p87-4e9f8c5"></script>
+<script defer src="drive-model.js?v=p87-4e9f8c5"></script>
+<script defer src="read-only-serial.js?v=p87-4e9f8c5"></script>
+<script defer src="channel-stream.js?v=p87-4e9f8c5"></script>
+<script defer src="response-model.js?v=p87-4e9f8c5"></script>
+<script defer src="monitor.js?v=p87-4e9f8c5"></script>
 </head>
 <body>
 <main class="monitor">
@@ -25,7 +25,7 @@
         <button type="button" data-source="simulation" aria-pressed="true">离线模拟调参</button>
       </nav>
       <label class="kind-picker">电机 <select id="kind"><option value="foc">三相 FOC</option><option value="position">闭环步进／位置环</option><option value="brushed">有刷直流／闭环</option></select></label>
-      <div class="resources"><a id="step-guide" hidden href="stepper.html?v=p86b-3231619" target="_blank" rel="noopener">步进试用</a><a href="protocol.html?v=p86b-3231619#modules">遥测代码下载</a><a href="protocol.html?v=p86b-3231619">协议与说明 ↗</a></div>
+      <div class="resources"><a id="step-guide" hidden href="stepper.html?v=p87-4e9f8c5" target="_blank" rel="noopener">步进试用</a><a href="protocol.html#modules">遥测代码下载</a><a href="protocol.html?v=p87-4e9f8c5">协议与说明 ↗</a></div>
     </header>
     <section class="settings" aria-labelledby="connection-heading">
       <h2 id="connection-heading" hidden>连接与配置</h2>
@@ -40,7 +40,7 @@
       <div id="file-controls" class="toolbar monitor-toolbar" hidden>
         <button id="open-file" type="button">打开日志 JSON</button>
         <input id="file" type="file" accept=".json,application/json" hidden>
-        <button id="example" type="button" class="primary">载入合成示例</button>
+        <button id="example" type="button" class="primary">载入合成示例</button><button id="cpu-example" type="button">C 模块回放</button>
       </div>
       <div class="status-messages">
         <p id="source-note" role="status"></p>

@@ -1,18 +1,18 @@
 <!doctype html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FOC／PID 上位机 · 试用说明</title><link rel="stylesheet" href="serial.css?v=p86b-3231619">
+<title>FOC／PID 上位机 · 试用说明</title><link rel="stylesheet" href="serial.css?v=p87-4e9f8c5">
 <style>main{max-width:55rem}h2{font-size:1.12rem}main p+ p{margin-top:.7rem}pre{overflow:auto;background:#101b2c;padding:.7rem;border-radius:8px}a{color:#ace8ff}
 #modules a{display:inline-block;background:#95efda;color:#0c2725;text-decoration:none;font-weight:600;padding:.5rem .8rem;border-radius:5px}
 #modules .module{display:flex;align-items:center;gap:.6rem 1rem;flex-wrap:wrap;margin:1rem 0}
 #modules p{line-height:1.55}header{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between}code{overflow-wrap:anywhere}li{margin-bottom:.5rem}</style>
 </head>
 <body><main>
-<header><h1>试用说明与遥测格式</h1><a href="index.html?v=p86b-3231619">返回上位机</a></header>
-<p><a href="stepper.html?v=p86b-3231619">闭环步进试用 · 位置 PID 与速度差分</a></p><h2>关节 G431 开环日志 · 只读</h2><p>选实时串口、115200 和关节 G431 开环日志，手动选口。只识别已知 A-CN1 与 C-J3 提示的 Angle: OFFLINE 行。Spd、Mod 是板端日志原值，含义与单位待核，非实测反馈。常值显示平线。Angle 缺测，nF 不画。横轴是浏览器接收时间。</p><section id="modules" class="card">
+<header><h1>试用说明与遥测格式</h1><a href="index.html?v=p87-4e9f8c5">返回上位机</a></header>
+<p><a href="stepper.html?v=p87-4e9f8c5">闭环步进试用 · 位置 PID 与速度差分</a></p><h2>关节 G431 开环日志 · 只读</h2><p>选实时串口、115200 和关节 G431 开环日志，手动选口。只识别已知 A-CN1 与 C-J3 提示的 Angle: OFFLINE 行。Spd、Mod 是板端日志原值，含义与单位待核，非实测反馈。常值显示平线。Angle 缺测，nF 不画。横轴是浏览器接收时间。</p><section id="modules" class="card"><h2>板端参考模块 · P87</h2><a id="download-reference" href="drive-reference-p87.zip?v=p87-4e9f8c5" download>下载 C 源码、假板与协议</a><p>本地回放选择三相 FOC 或闭环步进，点 C 回放。前者用板端毫秒和有效机械角差分，角度跨零取短弧，指令与反馈分开。后者在模拟 M7 上由独立编码器模型闭环计算 STEP/DIR。两份数据均为合成输入，未接实板。</p><p>新增可选 mechanical_deg（0 到不足 360°）。新 JSON 帧与旧 SPIN 文本分开。缺测时不判断稳定。模拟调参使用 D7/v1 参数帧，只操作内存替身。真实串口只读，未经联锁和台架验证不得启用写入。详见包内 README.md。</p>
 <h2>电机遥测代码下载</h2>
-<div class="module"><a id="download-v2" href="motor-telemetry-v2.zip?v=p86b-3231619" download>下载 C99 模块 v2</a><span>有刷直流闭环、三相 FOC、闭环步进</span></div>
-<div class="module"><a id="download-v1" href="motor-telemetry-v1.zip?v=p86b-3231619" download>下载原版 v1</a><span>仅三相 FOC、闭环步进</span></div>
+<div class="module"><a id="download-v2" href="motor-telemetry-v2.zip?v=p87-4e9f8c5" download>下载 C99 模块 v2</a><span>有刷直流闭环、三相 FOC、闭环步进</span></div>
+<div class="module"><a id="download-v1" href="motor-telemetry-v1.zip?v=p87-4e9f8c5" download>下载原版 v1</a><span>仅三相 FOC、闭环步进</span></div>
 <p>两个版本都编码为 <code>drive-telemetry/v1</code> 逐行 JSON。下载后按包内 README 接入已有固件的上报任务。模块只编码采样值，UART 由板端工程提供。使用已有 ENC4 输出的设备可直接选择对应解析。</p>
 <p>看波形时选相同电机类别、通用 JSON 遥测 v1 和设备波特率，再手动选择串口。网页的增益修改仅作用于离线模拟。</p>
 </section>

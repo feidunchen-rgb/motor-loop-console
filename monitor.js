@@ -51,7 +51,7 @@
     if(format) return [{name:channels.formats[format].label,unit:'原始值',
       fields:Array.from({length:channelCount},(_,index)=>[index,channelName(format,index)])}];
     if(mode==='live'&&protocol.value==='text') return [];
-    const groups=model.kinds[kind.value].groups.map(group=>({...group,fields:[...group.fields]}));
+    const groups=model.kinds[kind.value].groups.filter(g=>g.fields[0][0]!=='mechanical_deg'||visible.some(r=>r.mechanical_deg!=null)).map(group=>({...group,fields:[...group.fields]}));
     if(responseLoop){
       if(kind.value==='position'){
         groups.pop();
@@ -595,12 +595,14 @@
       ?'三环独立模拟，未建模真实电机。确认增益后可比较调前反馈。'
       :'归一化模拟系数 · 简化模型。确认后对比同一目标下的调前反馈。';
     el('file-controls').hidden=mode!=='replay';
+    el('cpu-example').hidden=kind.value==='brushed';
+    text('cpu-example',kind.value==='foc'?'G431 编码器 · C 回放':'H743 位置环 · C 回放');
     text('source-note',mode==='live'?protocol.value==='text'?'实时串口 · 原始文本。要看 ENC4 波形，请先切换解析方式。':
         protocol.value==='spin'?'板端日志 · Spd / Mod 含义及单位待核，非实测反馈。仅识别 Angle OFFLINE 行。':
         protocol.value==='enc4'?'实时串口 · ENC4 只读。有效行到达后可按列查看。':
         protocol.value==='atk'?'实时串口 · ATK PID 0x30 只读。CRC 按所选字节顺序校验。':
         '实时串口 · 通用 JSON 遥测只读。':
-      mode==='replay'?'本地回放 · 日志内的来源声明未经验证。':kind.value==='position'?'模拟位置 PID · 速度由位置差分得到，无独立速度环。':'离线模拟 · 按已确认的模拟增益计算阶跃响应。');
+      mode==='replay'?'本地回放 · 日志内的来源声明未经验证。':kind.value==='position'?'模拟位置 PID · 速度由位置差分得到，无独立速度环。':'D7/v1 · 内存模拟器 · 仅模拟 RAM，不连接设备。');
     renderConnection();
   }
 
@@ -645,6 +647,15 @@
   });
   seek.addEventListener('input',()=>inspect(Number(seek.value)));
 
+  el('cpu-example').addEventListener('click',()=>{
+    if(mode!=='replay'||!Object.hasOwn(armExamples,kind.value))return;
+    const rows=armExamples[kind.value].map(r=>model.parseFrame(JSON.stringify(r),kind.value));
+    generation++;resetStream();
+    samples=rows;
+    text('source-note','合成夹具 · Arm CPU 模拟 · '+(kind.value==='foc'?'指令与编码器差分分列，缺测不判稳定':'独立模拟编码器反馈，非实机'));
+    log('C 模块合成夹具回放 · '+kind.value);
+    draw();paintLog();
+  });
   el('open-file').addEventListener('click',()=>{if(mode==='replay') el('file').click();});
   el('file').addEventListener('change',async()=>{
     const file=el('file').files[0];

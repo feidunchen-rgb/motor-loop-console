@@ -8,6 +8,7 @@ const DriveModel = (() => {
   const kinds = {
     foc: {name:'三相 FOC',loops:{speed:'转速环',id:'Id 电流环',iq:'Iq 电流环'}, groups:[
       {name:'转速',unit:'RPM',fields:[['target_rpm','目标转速'],['actual_rpm','实际转速']]},
+      {name:'编码器机械角',unit:'°',fields:[['mechanical_deg','机械角']]},
       {name:'d/q 电流',unit:'A',fields:[['target_id_a','目标 Id'],['actual_id_a','反馈 Id'],['target_iq_a','目标 Iq'],['actual_iq_a','反馈 Iq']]}
     ]},
     brushed:{name:'有刷直流／闭环',loops:{position:'位置环',speed:'速度环',armature:'电枢电流环'},groups:[
@@ -31,6 +32,7 @@ const DriveModel = (() => {
     if (!object(row) || row.schema!==schema || row.kind!==kind || !validTime(row.t_ms)) throw new Error('帧标记、类别或时间无效');
     const fields = keys(kind);
     if (Object.keys(row).some(key=>!fields.includes(key) && !['schema','kind','t_ms'].includes(key))) throw new Error('帧含未定义字段');
+    if(kind==='foc' && row.mechanical_deg!=null && !(row.mechanical_deg>=0 && row.mechanical_deg<360)) throw new Error('机械角超界');
     const sample = {t_ms:row.t_ms};
     for (const key of fields) {
       const value = row[key] ?? null;
@@ -94,7 +96,7 @@ const DriveModel = (() => {
 
   function simulator(kind) {
     return Object.fromEntries(Object.keys(kinds[kind].loops).map(loop=>[loop,
-      PidSimulation.simulatedDevice(kind==='foc'||loop==='armature'?'PI':'PID',loop==='speed'?'speed':loop==='position'?'position':'current')]));
+      PidSimulation.simulatedDevice(kind==='foc'||loop==='armature'?'PI':'PID',loop==='speed'?'speed':loop==='position'?'position':'current',kind,loop)]));
   }
 
   function readLog(raw,kind) {

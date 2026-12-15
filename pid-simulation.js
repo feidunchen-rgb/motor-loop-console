@@ -79,7 +79,7 @@
       const spec = this.cap?.parameters[key];
       const number = Number(text);
       return spec && decimal.test(text) && Number.isFinite(number)
-        && number >= spec.min && number <= spec.max ? number : null;
+        && Math.round(number*1e6)/1e6===number && number >= spec.min && number <= spec.max ? number : null;
     }
 
     eligibility() {
@@ -87,7 +87,7 @@
       if (this.pending) { return { reason: '正在等待模拟设备。' }; }
       if (!this.cap || !this.current) { return { reason: '需要有效能力声明和已读取的设备当前值。' }; }
       const values = Object.fromEntries(this.cap.keys.map(key => [key, this.draftValue(key)]));
-      if (!validValues(values, this.cap)) { return { reason: '待应用值必须为合法数值，且在各自范围内。' }; }
+      if (!validValues(values, this.cap)) { return { reason: '待应用值必须为合法数值，在各自范围内且最多六位小数。' }; }
       if (same(values, this.current, this.cap.keys)) { return { reason: '待应用值与设备当前值相同。' }; }
       return { values };
     }
@@ -173,51 +173,15 @@
     }
   }
 
-  function simulatedDevice(type, scale = 'speed') {
+  function simulatedDevice(type, scale, kind, loop) {
     const position = scale === 'position';
     const currentLoop = scale === 'current';
     const parameters = { kp: { min: 0, max: 2, unit: currentLoop ? 'V/A' : position ? '模拟输出/°' : 'duty/rpm' },
       ki: { min: 0, max: 4, unit: currentLoop ? 'V/(A·s)' : position ? '模拟输出/(°·s)' : 'duty/(rpm*s)' } };
     const cap = { version: 1, type, parameters };
-    let values = { kp: 0, ki: 0.5 };
-    if (type === 'PID') {
-      parameters.kd = { min: 0, max: 1, unit: position ? '模拟输出·s/°' : 'duty*s/rpm' };
-      values.kd = 0;
-    }
-    const validated = capabilities(cap);
-    let receipt=null;
-    return {
-      readApplied({session,id,operation}, receive) {
-        const token=receipt;
-        if (!token || token.session!==session || token.id!==id || operation!=='apply') return;
-        setTimeout(()=>{
-          if (receipt===token) receive({session,id,operation,kind:'readback',values:{...values}});
-        },270);
-      },
-      send(request, receive, scenario = 'success') {
-        const { session, id, operation } = request;
-        const emit = (kind, fields, delay) => setTimeout(() => receive({ session, id, operation, kind, ...fields }), delay);
-        if (operation === 'read') { emit('state', { capabilities: cap, values: { ...values } }, 150); return; }
-        if (scenario === 'late') {
-          emit('ack', { ok: true }, 1400);
-          emit('readback', { values: { ...request.values } }, 1550);
-          return;
-        }
-        if (scenario === 'disconnect') { emit('disconnect', {}, 150); return; }
-        if (scenario === 'timeout') { return; }
-        if (scenario === 'wrong-id') {
-          emit('ack', { ok: true, id: id + 1 }, 150);
-          emit('readback', { values: { ...request.values }, id: id + 1 }, 260);
-          return;
-        }
-        if (scenario === 'reject' || !validValues(request.values, validated)) { emit('ack', { ok: false }, 150); return; }
-        if (scenario !== 'mismatch') { values = { ...request.values }; }
-        emit('ack', { ok: true }, 150);
-        receipt=scenario==='ack-only'?null:{session,id};
-      }
-    };
+    if(type==='PID')parameters.kd={min:0,max:1,unit:position?'模拟输出·s/°':'duty*s/rpm'};
+    return TuneWire.endpoint(kind,loop,cap);
   }
-
   const api = { TuneSession, simulatedDevice };
   if (typeof module === 'object') { module.exports = api; }
   else { global.PidSimulation = api; }
