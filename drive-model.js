@@ -94,7 +94,7 @@ const DriveModel = (() => {
 
   function simulator(kind) {
     return Object.fromEntries(Object.keys(kinds[kind].loops).map(loop=>[loop,
-      PidSimulation.simulatedDevice(['id','iq','armature'].includes(loop)?'PI':'PID',loop==='speed'?'speed':loop==='position'?'position':'current')]));
+      PidSimulation.simulatedDevice(kind==='foc'||loop==='armature'?'PI':'PID',loop==='speed'?'speed':loop==='position'?'position':'current')]));
   }
 
   function readLog(raw,kind) {
@@ -124,7 +124,7 @@ const DriveModel = (() => {
     const fields=keys(kind);
     if(responseLoop!==null){
       if(raw.schema!==logSchema || typeof responseLoop!=='string' || !Object.hasOwn(kinds[kind].loops,responseLoop)) throw new Error('合成响应的环路不匹配');
-      fields.push('response_error','before_feedback');
+      fields.push('response_error','before_feedback'); if(kind==='position') fields.push('command_rate','feedback_rate','rate_error');
       origin='本地回放 · 合成响应记录';
     }
     let previous=-1;

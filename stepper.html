@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>闭环步进 · 快速试用</title><link rel="stylesheet" href="serial.css?v=p86b-3231619">
+<style>main{max-width:48rem;line-height:1.7}h2{font-size:1.12rem;color:#63e7c3}a{color:#8ed6ff}code{overflow-wrap:anywhere}li{margin-bottom:.5rem}</style></head>
+<body><main><a href="index.html?v=p86b-3231619">打开上位机</a><h1>闭环步进 · 位置 PID</h1>
+<p>无需接板。完整解压，双击 index.html，选「离线模拟调参」和「闭环步进／位置环」。</p>
+<h2>先看位置，再看速度</h2>
+<p>上图是目标位置、编码器模拟反馈和两者之差（°）。下图对相邻两个模拟位置做差，除以间隔秒数再除以 6，得到目标与反馈变化率及其差（RPM）。这是每个采样区间的平均速度。目标位置阶跃会产生窄峰，可取消勾选目标变化率和速度差以放大反馈。首点或缺目标时，相应差分留空。没有独立速度环。</p>
+<h2>试一次写入与一次失败</h2>
+<ol><li>读到当前模拟值后，把 Kp 从 0 改成 0.6。选「ACK ＋ 匹配读回」，预览并确认。只有同一会话和请求的应答与模拟内存读回一致才成功。比较调前反馈，再点读取增益复核。</li>
+<li>换个值，选「只有 ACK」。超时后当前值未确认，不自动重发，先重新读取。模拟范围不用于实机。</li>
+<li>运行、停机与刹车仅改变合成信号。停机撤销目标，位置不拉回零。暂停只冻结观察窗口。下载日志 JSON 后，在本地回放选同类电机打开。旧日志没有的速度不补算。</li></ol>
+<h2>接自己的驱动之前</h2>
+<p>脉冲和方向输入（PUL/DIR）本身不提供编码器反馈或参数读写。请核对驱动型号和固件版本、接口与电平、串口参数、官方帧与校验、位置和速度单位、方向、每转计数及回绕规则。调参还需官方范围、允许状态和生效读回证据。</p>
+<p>实机只读。已知通用 JSON 的 position 帧用 t_ms、target_deg、encoder_deg、error_deg。只显示明确上报的量，不从实机数据猜速度。详见<a href="protocol.html?v=p86b-3231619">协议说明</a>。网页不提供驱动控制或急停。</p></main></body></html>

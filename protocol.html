@@ -1,28 +1,28 @@
 <!doctype html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FOC／PID 上位机 · 试用说明</title><link rel="stylesheet" href="serial.css?v=p84-be3bd6be">
+<title>FOC／PID 上位机 · 试用说明</title><link rel="stylesheet" href="serial.css?v=p86b-3231619">
 <style>main{max-width:55rem}h2{font-size:1.12rem}main p+ p{margin-top:.7rem}pre{overflow:auto;background:#101b2c;padding:.7rem;border-radius:8px}a{color:#ace8ff}
 #modules a{display:inline-block;background:#95efda;color:#0c2725;text-decoration:none;font-weight:600;padding:.5rem .8rem;border-radius:5px}
 #modules .module{display:flex;align-items:center;gap:.6rem 1rem;flex-wrap:wrap;margin:1rem 0}
 #modules p{line-height:1.55}header{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between}code{overflow-wrap:anywhere}li{margin-bottom:.5rem}</style>
 </head>
 <body><main>
-<header><h1>试用说明与遥测格式</h1><a href="index.html">返回上位机</a></header>
-<section id="modules" class="card">
+<header><h1>试用说明与遥测格式</h1><a href="index.html?v=p86b-3231619">返回上位机</a></header>
+<p><a href="stepper.html?v=p86b-3231619">闭环步进试用 · 位置 PID 与速度差分</a></p><h2>关节 G431 开环日志 · 只读</h2><p>选实时串口、115200 和关节 G431 开环日志，手动选口。只识别已知 A-CN1 与 C-J3 提示的 Angle: OFFLINE 行。Spd、Mod 是板端日志原值，含义与单位待核，非实测反馈。常值显示平线。Angle 缺测，nF 不画。横轴是浏览器接收时间。</p><section id="modules" class="card">
 <h2>电机遥测代码下载</h2>
-<div class="module"><a id="download-v2" href="motor-telemetry-v2.zip?v=p84-be3bd6be" download>下载 C99 模块 v2</a><span>有刷直流闭环、三相 FOC、闭环步进</span></div>
-<div class="module"><a id="download-v1" href="motor-telemetry-v1.zip?v=p84-be3bd6be" download>下载原版 v1</a><span>仅三相 FOC、闭环步进</span></div>
+<div class="module"><a id="download-v2" href="motor-telemetry-v2.zip?v=p86b-3231619" download>下载 C99 模块 v2</a><span>有刷直流闭环、三相 FOC、闭环步进</span></div>
+<div class="module"><a id="download-v1" href="motor-telemetry-v1.zip?v=p86b-3231619" download>下载原版 v1</a><span>仅三相 FOC、闭环步进</span></div>
 <p>两个版本都编码为 <code>drive-telemetry/v1</code> 逐行 JSON。下载后按包内 README 接入已有固件的上报任务。模块只编码采样值，UART 由板端工程提供。使用已有 ENC4 输出的设备可直接选择对应解析。</p>
 <p>看波形时选相同电机类别、通用 JSON 遥测 v1 和设备波特率，再手动选择串口。网页的增益修改仅作用于离线模拟。</p>
 </section>
 <section class="card">
 <h2>波形与调参</h2>
-<p>默认播放合成响应。FOC 显示速度和 Id/Iq 电流，闭环步进显示角度和误差。有刷直流按位置、速度、电枢电流分图，同步显示目标与反馈，位置和速度用 PID，电流用 PI。各环由独立简化模型驱动。确认模拟增益后，调前反馈从同一状态继续按旧参数运行，可与同一目标下的新反馈比较。</p>
+<p>快捷命令只作用于当前电机的离线模拟。运行恢复周期演示，停机撤销指令，刹车用更快的指数衰减演示减速。位置目标撤销后留空，速度与电流指令归零，反馈连续变化。步进显示位置逐渐停住，不把位置拉回零。简化模型不代表实体制动。各电机在当前页面内独立记住状态，调参或切环不会恢复运行。暂停波形只冻结观察窗口，后台合成仍在继续。网页不可用于急停。</p><p>默认播放合成响应。FOC 显示速度和 Id/Iq 电流，闭环步进显示角度和误差。有刷直流按位置、速度、电枢电流分图，同步显示目标与反馈，位置和速度用 PID，电流用 PI。各环由独立简化模型驱动。确认模拟增益后，调前反馈从同一状态继续按旧参数运行，可与同一目标下的新反馈比较。</p>
 <p>勾选通道，选择 X 时间窗口。Y 轴可按各图自动缩放或锁定当前范围。单击曲线或拖动游标会暂停画面，继续后回到最新样本。模拟与串口暂停期间仍记录数据，下载 JSON 包含整个保留范围。切换来源前请先保存日志。</p>
 <ol>
 <li>完整解压并双击根目录 <code>index.html</code>。首页即显示「合成示例 · 非实机」波形。选三相 FOC、闭环步进／位置环或有刷直流／闭环，也可从「本地回放」打开日志。</li>
-<li>选「离线模拟调参」，读取模拟增益，再改值并确认。只有匹配的 ACK 与读回均有效才显示模拟成功。之后同一图比较本次反馈和调前反馈。阶跃响应由简化模型计算，增益为归一化演示系数。PID 真实写入暂未开放。</li>
+<li>选「离线模拟调参」→ 三相 FOC。速度、Id、Iq 均为模拟 PI。切环先读取模拟当前值，修改后点击「预览模拟写入」并确认。范围只供演示，修改仅在模拟器内存中生效。失败不会重发，值未确认时请先重新读取。ENC4 仅作遥测，无法证明板端支持写入。只有匹配的 ACK 与读回均有效才显示模拟成功。之后同一图比较本次反馈和调前反馈。阶跃响应由简化模型计算，增益为归一化演示系数。PID 真实写入暂未开放。</li>
 <li>Windows 桌面 Chrome／Edge 可在浏览器提供 Web Serial 时点「选择串口」，手选已知端口和已知波特率。8N1、无流控。浏览器禁止串口时可用回放，也可在可信 HTTPS 环境打开同一静态网页。手机可看回放。</li>
 </ol>
 <p>连接始终只读。实时页面默认显示 UTF-8 原始文本。换口先释放旧口，再手动选新口。断开、换配置或换来源清空本次实时数据；想保留时先下载 JSON。可保存电机类别、波特率和解析方式，端口不随配置保存。</p>

@@ -2,6 +2,7 @@
 const ChannelStream = (() => {
   const schema = 'workbench-channel-log/v1';
   const formats = {
+    spin: {label:'关节 G431 开环日志',limit:3,name:i=>['Spd','Mod','Angle'][i]},
     enc4: {label:'ENC4', limit:32, name:index=>'第 '+(index+1)+' 列'},
     atk: {label:'ATK PID 0x30', limit:16, name:index=>'CH'+(index+1)}
   };
@@ -9,6 +10,11 @@ const ChannelStream = (() => {
   const bounded = value=>Number.isFinite(value) && Math.abs(value)<=Number.MAX_SAFE_INTEGER;
   const orders = ['high','low'];
 
+  function parseSpin(line){
+    const m=/^Angle: OFFLINE \(check A-CN1 <-> C-J3\) \| \[SPIN\] Spd=(-?\d+\.\d+) Mod=(-?\d+\.\d+) nF=(\d+)$/.exec(line);
+    if(!m || !m.slice(1).map(Number).every(bounded)) throw new Error('未识别的关节日志行');
+    return [Number(m[1]),Number(m[2]),null];
+  }
   function parseEnc4(line) {
     const [tag,...cells]=line.split(',').map(cell=>cell.trim());
     if (tag!=='ENC4' || !cells.length || cells.length>formats.enc4.limit) throw new Error('ENC4 前缀或列数无效');
@@ -86,6 +92,8 @@ const ChannelStream = (() => {
           !Array.isArray(row.values) || !row.values.length || row.values.length>limit ||
           (isAtk ? row.values.length!==limit || row.values.some(value=>!Number.isInteger(value)||value< -32768||value>32767)
             : row.values.some(value=>value!==null&&!bounded(value)))) throw new Error('通道样本的时间、列数或数值无效');
+      if(raw.protocol==='spin' && (row.values.length!==3 || !row.values.slice(0,2).every(bounded) || row.values[2]!==null))
+        throw new Error('关节日志仅接受 Spd、Mod 和缺测角度');
       previous=row.t_ms;
       return {t_ms:previous,values:row.values.slice()};
     });
@@ -93,6 +101,6 @@ const ChannelStream = (() => {
       crcOrder:isAtk?raw.crcOrder:null,mapping:settings(raw.mapping,raw.protocol)};
   }
 
-  return {schema,formats,parseEnc4,crc16Modbus,AtkFrames,settings,readLog};
+  return {schema,formats,parseSpin,parseEnc4,crc16Modbus,AtkFrames,settings,readLog};
 })();
 if (typeof module==='object') module.exports=ChannelStream;

@@ -28,7 +28,21 @@ const ResponseModel = (() => {
   class Simulation {
     constructor(keys) {
       this.time=0;
+      this.motion='run';
       this.axes=keys.map(key=>({key,gains:initial,state:{y:0,velocity:0,integral:0}}));
+    }
+    setMotion(next){
+      if(!['run','stop','brake'].includes(next)) throw new Error('未知模拟动作');
+      this.motion=next;
+    }
+    advance(key,state,gains,command){
+      if(this.motion==='run') return step(state,gains,command);
+      // Coast or brake. Dissipate speed, never force the shaft position to zero.
+      const factor=Math.exp(-(this.motion==='brake'?5:1.25)*0.005);
+      state.integral=0;
+      state.velocity*=factor;
+      if(key==='position') state.y+=state.velocity*0.01;
+      else state.y*=factor;
     }
     update(key,gains){
       const axis=this.axes.find(axis=>axis.key===key);
@@ -42,13 +56,13 @@ const ResponseModel = (() => {
       for(const axis of this.axes){
         const {key,state,gains,old}=axis;
         const {step:scale,fields:[target,feedback]}=loops[key];
-        const command=commands[key][Math.floor(this.time/1500)%4];
-        row[target]=command*scale;
+        const command=this.motion==='run'?commands[key][Math.floor(this.time/1500)%4]:0;
+        row[target]=this.motion!=='run' && key==='position'?null:command*scale;
         row[feedback]=state.y*scale;
         if(old) row['previous_'+key]=old.state.y*scale;
         for(let i=0;i<4;i++){
-          step(state,gains,command);
-          if(old) step(old.state,old.gains,command);
+          this.advance(key,state,gains,command);
+          if(old) this.advance(key,old.state,old.gains,command);
         }
       }
       this.time+=20;

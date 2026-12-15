@@ -114,7 +114,7 @@
 
     start(operation, values, behavior) {
       const request = { session: this.epoch, id: ++this.sequence, operation, ...(values ? { values: { ...values } } : {}) };
-      const pending = { request, expected: values, ack: false, readback: null };
+      const pending = { request, expected: values, ack: false, readback: null, deadline: performance.now()+this.timeoutMs };
       this.current = null;
       this.pending = pending;
       pending.timer = this.setTimer(() => {
@@ -129,6 +129,10 @@
       if (!packet || packet.session !== this.epoch || !this.connected) { return; }
       const pending = this.pending;
       if (!pending || packet.id !== pending.request.id || packet.operation !== pending.request.operation) { return; }
+      if (performance.now() >= pending.deadline) {
+        this.uncertain(packet.operation === 'read' ? '读取超时。' : '提交超时。');
+        return;
+      }
       if (packet.kind === 'disconnect') { this.uncertain('模拟设备已断开。', true); return; }
 
       if (packet.operation === 'read' && packet.kind === 'state') {
@@ -145,8 +149,13 @@
       if (packet.operation !== 'apply') { return; }
       if (packet.kind === 'ack') {
         if (packet.ok !== true) { this.uncertain('模拟设备拒绝提交。'); return; }
+        if (pending.ack) return;
         pending.ack = true;
+        this.status('已收到 ACK，等待参数读回…');
+        this.device.readApplied(pending.request, reply => this.receive(reply));
+        return;
       } else if (packet.kind === 'readback') {
+        if (!pending.ack) return;
         if (!validValues(packet.values, this.cap) || !same(packet.values, pending.expected, this.cap.keys)) {
           this.uncertain('参数读回与提交值不符。');
           return;
@@ -157,7 +166,7 @@
       if (pending.ack && pending.readback) {
         this.current = pending.readback;
         this.stopPending();
-        this.status('模拟应用成功，ACK 和参数读回均已匹配。');
+        this.status('模拟写入成功 · ACK 与已应用值读回匹配。');
       } else {
         this.status(pending.ack ? '已收到 ACK，等待参数读回…' : '已收到参数读回，等待 ACK…');
       }
@@ -176,7 +185,15 @@
       values.kd = 0;
     }
     const validated = capabilities(cap);
+    let receipt=null;
     return {
+      readApplied({session,id,operation}, receive) {
+        const token=receipt;
+        if (!token || token.session!==session || token.id!==id || operation!=='apply') return;
+        setTimeout(()=>{
+          if (receipt===token) receive({session,id,operation,kind:'readback',values:{...values}});
+        },270);
+      },
       send(request, receive, scenario = 'success') {
         const { session, id, operation } = request;
         const emit = (kind, fields, delay) => setTimeout(() => receive({ session, id, operation, kind, ...fields }), delay);
@@ -196,7 +213,7 @@
         if (scenario === 'reject' || !validValues(request.values, validated)) { emit('ack', { ok: false }, 150); return; }
         if (scenario !== 'mismatch') { values = { ...request.values }; }
         emit('ack', { ok: true }, 150);
-        if (scenario !== 'ack-only') { emit('readback', { values: { ...values } }, 420); }
+        receipt=scenario==='ack-only'?null:{session,id};
       }
     };
   }

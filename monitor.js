@@ -37,7 +37,7 @@
 
   const signalColors={
     target_rpm:0,actual_rpm:1,response_error:2,target_id_a:3,actual_id_a:4,target_iq_a:5,
-    actual_iq_a:6,before_feedback:7,target_deg:0,encoder_deg:1,error_deg:2
+    actual_iq_a:6,command_rate:3,feedback_rate:4,rate_error:5,before_feedback:7,target_deg:0,encoder_deg:1,error_deg:2
   };
 
   const brushedColors={
@@ -47,12 +47,19 @@
 
   function graphGroups(){
     const format=channelFormat();
+    if(format==='spin') return [0,1].map(i=>({name:channels.formats.spin.name(i),unit:'单位待核',fields:[[i,channels.formats.spin.name(i)]]}));
     if(format) return [{name:channels.formats[format].label,unit:'原始值',
       fields:Array.from({length:channelCount},(_,index)=>[index,channelName(format,index)])}];
     if(mode==='live'&&protocol.value==='text') return [];
     const groups=model.kinds[kind.value].groups.map(group=>({...group,fields:[...group.fields]}));
     if(responseLoop){
-      if(kind.value==='position') groups.pop();
+      if(kind.value==='position'){
+        groups.pop();
+        if(visible.some(row=>row.feedback_rate!=null || row.command_rate!=null)){
+          groups.push({name:'模拟位置差分',unit:'RPM',fields:[
+            ['command_rate','目标变化率'],['feedback_rate','反馈变化率'],['rate_error','速度差'] ]});
+        }
+      }
       const group=groups.find(group=>group.unit===ResponseModel.loops[responseLoop].unit);
       group.fields.push(['response_error',model.kinds[kind.value].loops[responseLoop]+'误差']);
       if(visible.some(row=>row.before_feedback!=null)) group.fields.push(['before_feedback','调前反馈']);
@@ -110,7 +117,7 @@
 
   function channelControls(){
     const format=channelFormat(), host=el('channel-rows');
-    el('channel-controls').hidden=!format;
+    el('channel-controls').hidden=!format||format==='spin';
     if(!format){if(host.childElementCount) host.replaceChildren();channelViewKey='';return;}
     const meta=channels.formats[format];
     const settings=mapping(format);
@@ -167,7 +174,7 @@
     paintLog();
   }
 
-  function paintLog(){
+  function paintLog(){ encStatus();
     const entries=events.slice(-14).map(message=>{
       const item=document.createElement('li');
       item.textContent=message;
@@ -220,7 +227,7 @@
       const value=valueAt(row,key);
       return label+' '+(value==null?'缺测':format?value:value.toFixed(group.unit==='A'?3:1)+' '+group.unit);
     }));
-    text('readout',row.t_ms.toFixed(3)+' ms'+(parts.length?' · '+parts.join(' · '):''));
+    text('readout',(format==='spin'?'板端日志 · 非实测反馈 · Angle OFFLINE 缺测 · ':'')+row.t_ms.toFixed(3)+' ms'+(parts.length?' · '+parts.join(' · '):''));
   }
 
   function inspect(index){
@@ -252,14 +259,14 @@
     visible=last<0?[]:rows.slice(first,last+1);
     if(mode==='simulation' && responseLoop) visible=visible.map(projectSample);
     const host=el('charts'),format=channelFormat();
-    host.dataset.latest=end;
+    host.dataset.latest=end; encStatus();
     if(format) channelCount=format==='atk'?16:Math.max(channelCount,...visible.map(row=>row.values.length));
     channelControls();
     const groups=graphGroups();
     const fields=groups.flatMap(group=>group.fields.map(([key,label])=>({key,label,group})));
     fields.forEach((field,index)=>{
       field.index=kind.value==='brushed' && !format ? brushedColors[field.key] : signalColors[field.key]??index;
-      field.dashed=String(field.key).startsWith('target_')||field.key==='before_feedback';
+      field.dashed=field.key==='command_rate'||String(field.key).startsWith('target_')||field.key==='before_feedback';
     });
     updateTraces(fields);
     const selected=fields.filter(field=>isSelected(field.key));
@@ -285,7 +292,7 @@
       mode==='live'&&bytes?'已收数据，等待有效帧':mode==='replay'?'打开日志或载入合成示例':'等待有效样本';
     host.dataset.empty=!visible.length?waiting:!selected.length?'已隐藏全部通道':'所选通道在当前窗口内缺测';
     text('signals',visible.length?(format?'浏览器接收时间 · ':'')+
-      (start/1000).toFixed(3)+' – '+(end/1000).toFixed(3)+' s · '+visible.length+' 点':waiting);
+      (start/1000).toFixed(3)+' – '+(end/1000).toFixed(3)+' s · '+(format==='enc4'?visible.length+' 帧 · '+visible.filter((_,i)=>selected.some(f=>f.values[i]!=null)).length+' 帧有值 · '+panes.reduce((n,p)=>n+p.lines.length,0)+' 条曲线':visible.length+' 点'):waiting);
     seek.max=Math.max(0,visible.length-1);
     if(visible.length) point(Math.min(cursorIndex??visible.length-1,visible.length-1));
     else {seek.value=0;text('readout','');}
@@ -350,6 +357,9 @@
     }
     const chunk=decoder.decode(buffer,{stream:true});
     raw=(raw+chunk).slice(-model.rawLimit);
+    if(protocol.value==='spin') lines.push(chunk,line=>{
+      try{record(channels.parseSpin(line));}catch{invalid++;}
+    },()=>invalid++);
     if(protocol.value==='enc4') lines.push(chunk,line=>{
       try{record(channels.parseEnc4(line));}
       catch{invalid++;}
@@ -368,18 +378,31 @@
     refreshLive();
   }
 
+  let timedOut=false;
+  function encStatus(){
+    if(mode!=='live'||!['enc4','spin'].includes(protocol.value)||phase!=='reading') return;
+    const last=samples.at(-1);
+    const selected=mapping(protocol.value).selected;
+    const message=!last ? (bytes?'已收字节，等待有效首帧':'等待首帧') :
+      timedOut?'接收超时 · 超过 2 秒无有效帧':
+      !selected.length?'未选择通道':
+      selected.some(i=>Number.isFinite(last.values[i]))?'':'已收帧 · 最新帧所选通道缺测';
+    text('waiting',message);
+    el('waiting').hidden=!message;
+  }
   function markFresh(){
+    timedOut=false;
     clearTimeout(staleTimer);
     el('waiting').hidden=true;
     staleTimer=setTimeout(()=>{
-      if(mode==='live' && phase==='reading') el('waiting').hidden=false;
+      if(mode==='live' && phase==='reading'){ timedOut=true; if(['enc4','spin'].includes(protocol.value)) encStatus(); else { text('waiting','已超过 2 秒没有新样本，等待有效帧'); el('waiting').hidden=false; } }
     },2000);
   }
 
   const api=window.isSecureContext ? navigator.serial : undefined;
   const receiver=new ReceiveOnlySerial(api,receive,(next,message)=>{
     const was=phase;
-    phase=next;
+    phase=next; encStatus();
     if (mode==='live' && next==='idle' && ['reading','closing','close-failed'].includes(was)) resetStream();
     text('port-note',message);
     renderConnection();
@@ -412,7 +435,7 @@
         entry.setAttribute('aria-label','待应用 K'+key[1]);
         entry.addEventListener('input',()=>tune.setDraft(key,entry.value));
         const detail=document.createElement('small'), spec=cap.parameters[key];
-        detail.textContent='范围 '+spec.min+' – '+spec.max;
+        detail.textContent='模拟范围 '+spec.min+' – '+spec.max;
         row.append(title,out,entry,detail);
         host.append(row);
       }
@@ -451,21 +474,59 @@
 
   function projectSample(row){
     const [target,actual]=ResponseModel.loops[responseLoop].fields;
-    return {...row,response_error:row[target]-row[actual],
+    return {...row,response_error:row[target]===null?null:row[target]-row[actual],
       before_feedback:row.t_ms>=changes.get(responseLoop)?row['previous_'+responseLoop]??null:null};
+  }
+
+  const motionByKind=new Map();
+  const motionLabels={run:'运行中',stop:'停机',brake:'刹车'};
+  function showMotion(){
+    const current=simulation.motion;
+    el('quick').dataset.motion=current;
+    for(const button of el('quick').querySelectorAll('button')){
+      button.setAttribute('aria-pressed',String(current===button.dataset.motion));
+    }
+    text('motion',motionLabels[current]);
+    text('motion-note',current==='run'?'简化模型 · 暂停波形只冻结画面。':
+      (current==='brake'?'模拟刹车，速度更快衰减':'已撤指令，自由衰减')+'。点运行恢复。');
+  }
+  el('quick').addEventListener('click',event=>{
+    const next=event.target.closest('button[data-motion]')?.dataset.motion;
+    if(mode!=='simulation'||!simulation||!next||next===simulation.motion) return;
+    simulation.setMotion(next);
+    motionByKind.set(kind.value,next);
+    showMotion();
+    log('模拟 '+simulation.time+' ms · '+motionLabels[next]+'（仅合成模型）');
+  });
+
+  function appendModelSample(){
+    const row=simulation.next();
+    if(kind.value==='position'){
+      const prev=samples.at(-1);
+      const dt=row.t_ms-prev?.t_ms;
+      // Simulated continuous angles only. Never differentiate wrapped device telemetry.
+      const rate=key=>dt>0 && Number.isFinite(row[key]) && Number.isFinite(prev[key])
+        ? (row[key]-prev[key])*1000/(6*dt) : null;
+      row.command_rate=rate('target_deg');
+      row.feedback_rate=rate('encoder_deg');
+      row.rate_error=row.command_rate==null||row.feedback_rate==null?null:row.command_rate-row.feedback_rate;
+    }
+    samples.push(row);
   }
 
   function startSimulation(){
     simulation=new ResponseModel.Simulation(Object.keys(mocks));
+    simulation.setMotion(motionByKind.get(kind.value)||'run');
+    showMotion();
     changes.clear();
-    for(let i=0;i<=300;i++) samples.push(simulation.next());
+    for(let i=0;i<=300;i++) appendModelSample();
     let due=performance.now()+20;
     simTimer=setInterval(()=>{
       if(!simulation || mode!=='simulation' || !tune.connected) return;
       const now=performance.now();
       due=Math.max(due,now-200);
       while(due<=now){
-        samples.push(simulation.next());
+        appendModelSample();
         due+=20;
       }
       if(samples.length>800) samples.splice(0,samples.length-800);
@@ -496,7 +557,7 @@
       mocks=model.simulator(kind.value);
       startSimulation();
       switchLoop();
-      log('载入合成阶跃响应。增益与实机无关。');
+      log('载入合成模型 · '+motionLabels[simulation.motion]+'。增益与实机无关。');
     } else {
       samples=model.example(kind.value);
       text('source-note','本地回放 · 合成示例。');
@@ -508,6 +569,7 @@
   }
 
   function showSourceLabel(){
+    el('step-guide').hidden=kind.value!=='position';
     text('wave-source',mode==='simulation'?'合成示例 · 非实机':mode==='live'?'实时串口 · 只读':'本地回放');
     el('wave-source').dataset.source=mode;
   }
@@ -525,7 +587,7 @@
     for(const button of sourceButtons) button.setAttribute('aria-pressed',String(button.dataset.source===mode));
     el('log-details').open=mode==='live'&&protocol.value==='text';
     document.body.classList.toggle('raw-mode',el('log-details').open);
-    el('live-controls').hidden=el('port-note').hidden=mode!=='live';
+    el('device-status').hidden=el('live-controls').hidden=el('port-note').hidden=mode!=='live';
     el('baud-label').hidden=el('protocol-label').hidden=mode!=='live';
     el('crc-label').hidden=mode!=='live'||protocol.value!=='atk';
     showSourceLabel();
@@ -534,10 +596,11 @@
       :'归一化模拟系数 · 简化模型。确认后对比同一目标下的调前反馈。';
     el('file-controls').hidden=mode!=='replay';
     text('source-note',mode==='live'?protocol.value==='text'?'实时串口 · 原始文本。要看 ENC4 波形，请先切换解析方式。':
+        protocol.value==='spin'?'板端日志 · Spd / Mod 含义及单位待核，非实测反馈。仅识别 Angle OFFLINE 行。':
         protocol.value==='enc4'?'实时串口 · ENC4 只读。有效行到达后可按列查看。':
         protocol.value==='atk'?'实时串口 · ATK PID 0x30 只读。CRC 按所选字节顺序校验。':
         '实时串口 · 通用 JSON 遥测只读。':
-      mode==='replay'?'本地回放 · 日志内的来源声明未经验证。':'离线模拟 · 按已确认的模拟增益计算阶跃响应。');
+      mode==='replay'?'本地回放 · 日志内的来源声明未经验证。':kind.value==='position'?'模拟位置 PID · 速度由位置差分得到，无独立速度环。':'离线模拟 · 按已确认的模拟增益计算阶跃响应。');
     renderConnection();
   }
 
@@ -636,6 +699,7 @@
       return item;
     });
     el('confirm-values').replaceChildren(...messages);
+    text('write-context',kind.selectedOptions[0].text+' · '+loop.selectedOptions[0].text+' · '+tune.cap.type+'。仅模拟范围，不连接硬件。');
     dialog.showModal();
   });
   dialog.addEventListener('close',()=>{if(!dialog.open) plan=null;});
@@ -649,7 +713,7 @@
 
   function validProfile(item){
     return item && typeof item.name==='string' && item.name.length>0 && item.name.length<=32 &&
-      model.hasKind(item.kind) && validBaud.has(item.baud) && ['text','json','enc4','atk'].includes(item.protocol) &&
+      model.hasKind(item.kind) && validBaud.has(item.baud) && ['text','json','enc4','atk','spin'].includes(item.protocol) &&
       (item.crcOrder===undefined || ['high','low'].includes(item.crcOrder));
   }
   el('profiles').addEventListener('change',()=>{el('load-profile').disabled=!el('profiles').value;});
