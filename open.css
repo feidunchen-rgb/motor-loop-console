@@ -1,0 +1,19 @@
+*{box-sizing:border-box}body{margin:0;background:#090f16;color:#e6eff9;font:15px/1.5 "Microsoft YaHei",sans-serif;color-scheme:dark}
+header,nav,.bar,.title,#legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:12px 3%;border-bottom:1px solid #253645;background:#101a25}
+a{color:#8ad9ff;text-decoration:none}a:hover{text-decoration:underline}
+header span,#state{color:#ffcf73;margin-left:auto}
+main{width:94%;margin:18px auto;max-width:1640px}nav{margin-bottom:14px}nav a{margin-left:auto}
+button,input,select{background:#1a2939;color:inherit;border:1px solid #374f64;padding:8px 12px;font:inherit;border-radius:5px;max-width:100%}
+button{cursor:pointer}button:enabled:hover{border-color:#71d7ff}button:disabled{opacity:.48;cursor:default}
+button[aria-pressed=true],#confirm,#preview{color:#061826;background:#72d5ff;border-color:#72d5ff;font-weight:bold}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:14px}
+section,aside{background:#101a25;border:1px solid #26394d;padding:18px;min-width:0}
+h1,h2{font-size:18px;margin:0}.stats{display:grid;grid-template-columns:repeat(3,1fr);margin:17px 0;border-block:1px solid #273746;padding:12px 0;gap:6px}
+small,p,footer,details{color:#aabed3;font-size:14px}strong{display:block;font:600 21px/1.6 Consolas,monospace}header strong{font-size:16px}
+#legend{font-size:13px;color:#efbf66}#legend span:nth-child(2){color:#53ddff}#pulse{color:#76e1a2}
+canvas{width:100%;height:clamp(255px,45vh,660px);display:block;background:#060c12;margin-top:10px}
+label{display:block;color:#b6cfe6;margin:13px 0}input,select,#preview{display:block;width:100%;margin-top:5px}
+aside .bar{margin-top:12px}#stop{color:#ffb4a9}#notice,#summary{color:#ffe0a2}summary{cursor:pointer;color:#8ad9ff}footer{padding:12px 0}
+@media(max-width:900px){.layout{grid-template-columns:100%}section,aside{padding:12px}header,nav,.bar,#legend{gap:6px}strong{font-size:16px}body{font-size:14px}small{font-size:12px}nav a{margin-left:0}canvas{height:245px}button{padding:8px}header strong{display:none}}
+[hidden]{display:none!important}

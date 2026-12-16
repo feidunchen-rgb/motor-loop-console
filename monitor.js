@@ -174,7 +174,7 @@
     paintLog();
   }
 
-  function paintLog(){ encStatus();
+  function paintLog(){ encStatus(); diagnose();
     const entries=events.slice(-14).map(message=>{
       const item=document.createElement('li');
       item.textContent=message;
@@ -191,6 +191,8 @@
       ? '本次收到 '+bytes+' 字节 · 有效帧 '+valid+' · 忽略／无效 '+invalid
         +(protocol.value==='text'?' · 文本模式关闭波形解析。':bytes && !valid?' · 已收到字节，尚无有效帧。':' · 缺字段留空。')
       : '当前 '+samples.length+' 个样本，保留最近 '+model.eventLimit+' 条事件。');
+    el('clip').hidden=mode!=='live'||!(protocol.value==='spin'||(protocol.value==='json'&&kind.value==='foc'));
+    el('clip').disabled=!samples.length; el('keep-raw-label').hidden=el('clip').hidden;
     el('export').disabled=!(raw || samples.length || events.length);
   }
 
@@ -310,7 +312,41 @@
     },50);
   }
 
+  // Receive-side observations only. The clock measures freshness, never RPM.
+  let feedbackAt=null, hint='', expiry=null;
+  function detectLine(line){
+    try{channels.parseSpin(line);hint='旧 SPIN · Spd / Mod 为原始量，Angle 离线，无测速反馈。选「关节 G431 开环日志」看原值。';return;}
+    catch{}
+    try{
+      model.parseFrame(line,'foc');
+      hint='识别到新版数据。请选择三相 FOC 和「通用 JSON 遥测 v1」，再手动选口。';
+    }catch{hint='';}
+  }
+  function diagnose(){
+    const p=protocol.value;
+    const active=mode==='live' && phase==='reading' &&
+      (p==='spin'||p==='text'||(p==='json'&&kind.value==='foc'));
+    const node=el('joint-health');
+    node.hidden=!active;
+    if(!active){node.textContent='';return;}
+    const expired=feedbackAt!==null && performance.now()-feedbackAt>=2000;
+    let note;
+    if(!bytes) note='无字节 · 等待串口输出，请核对端口和波特率。';
+    else if(hint) note=hint;
+    else if(!valid) note='已收字节，未识别完整帧 · 核对协议、波特率和行尾 LF。';
+    else if(p==='spin') note='旧 SPIN · Spd / Mod 为原始量，Angle 离线，无测速反馈。';
+    else if(expired) note='反馈过期 · 超过 2 秒无速度反馈，图中为历史样本。';
+    else if(samples.at(-1)?.actual_rpm==null) note='新版帧 · 速度反馈缺测，目标或角度不能代替测速。';
+    else note='新版有效反馈 · '+samples.at(-1).actual_rpm+' RPM（板端上报）';
+    if(expired && hint)note='反馈过期 · '+note;
+    if(node.textContent!==note)node.textContent=note;
+    if(feedbackAt!==null && !expired && expiry===null){
+      expiry=setTimeout(()=>{expiry=null;diagnose();},Math.max(1,2001-(performance.now()-feedbackAt)));
+    }
+  }
+
   function resetStream(discardPartial=false){
+    el('keep-raw').checked=false;clearTimeout(expiry);expiry=null;feedbackAt=null;hint='';timedOut=false;
     const old=lines;
     clearInterval(simTimer);
     clearTimeout(staleTimer);
@@ -357,8 +393,9 @@
     }
     const chunk=decoder.decode(buffer,{stream:true});
     raw=(raw+chunk).slice(-model.rawLimit);
+    if(protocol.value==='text')lines.push(chunk,detectLine,()=>{hint='';});
     if(protocol.value==='spin') lines.push(chunk,line=>{
-      try{record(channels.parseSpin(line));}catch{invalid++;}
+      try{record(channels.parseSpin(line));hint='';}catch{invalid++;detectLine(line);}
     },()=>invalid++);
     if(protocol.value==='enc4') lines.push(chunk,line=>{
       try{record(channels.parseEnc4(line));}
@@ -369,10 +406,14 @@
         const sample=model.parseFrame(line,kind.value);
         if(sample.t_ms<=lastTime) throw new Error('时间未递增');
         lastTime=sample.t_ms;
+        hint='';
+        if(kind.value==='foc' && Number.isFinite(sample.actual_rpm)){
+          feedbackAt=performance.now();
+        }
         samples.push(sample);
         if(samples.length>800) samples.shift();
         valid++;
-      }catch{invalid++;}
+      }catch{invalid++;if(kind.value==='foc'){detectLine(line);if(hint.startsWith('识别到新版'))hint='已收新版帧，时间戳未递增 · 若板端已重启，请先保存再清空。';}}
     },()=>invalid++);
     if(valid>countBefore) markFresh();
     refreshLive();
@@ -402,7 +443,7 @@
   const api=window.isSecureContext ? navigator.serial : undefined;
   const receiver=new ReceiveOnlySerial(api,receive,(next,message)=>{
     const was=phase;
-    phase=next; encStatus();
+    phase=next; encStatus(); diagnose();
     if (mode==='live' && next==='idle' && ['reading','closing','close-failed'].includes(was)) resetStream();
     text('port-note',message);
     renderConnection();
@@ -597,11 +638,11 @@
     el('file-controls').hidden=mode!=='replay';
     el('cpu-example').hidden=kind.value==='brushed';
     text('cpu-example',kind.value==='foc'?'G431 编码器 · C 回放':'H743 位置环 · C 回放');
-    text('source-note',mode==='live'?protocol.value==='text'?'实时串口 · 原始文本。要看 ENC4 波形，请先切换解析方式。':
+    text('source-note',mode==='live'?protocol.value==='text'?'原始文本 · 仅本地查看。切换解析将断开，请先保存。':
         protocol.value==='spin'?'板端日志 · Spd / Mod 含义及单位待核，非实测反馈。仅识别 Angle OFFLINE 行。':
         protocol.value==='enc4'?'实时串口 · ENC4 只读。有效行到达后可按列查看。':
         protocol.value==='atk'?'实时串口 · ATK PID 0x30 只读。CRC 按所选字节顺序校验。':
-        '实时串口 · 通用 JSON 遥测只读。':
+        '只读 JSON · 原文默认不随日志保存。':
       mode==='replay'?'本地回放 · 日志内的来源声明未经验证。':kind.value==='position'?'模拟位置 PID · 速度由位置差分得到，无独立速度环。':'D7/v1 · 内存模拟器 · 仅模拟 RAM，不连接设备。');
     renderConnection();
   }
@@ -679,7 +720,10 @@
       if(token===generation) text('source-note','载入失败，保留当前回放。'+error.message);
     }
   });
-  el('export').addEventListener('click',()=>{
+  el('clip').addEventListener('click',()=>saveLog(true));
+  el('export').addEventListener('click',()=>saveLog(false));
+  function saveLog(clip){
+    if(clip && (mode!=='live'||!samples.length))return;
     if(!(raw || samples.length || events.length)) return;
     const format=channelFormat();
     const exportRows=mode==='simulation'?samples.map(row=>{
@@ -691,11 +735,17 @@
       crcOrder:format==='atk'?(channelReplay?.crcOrder||crcOrder.value):null,
       mapping:mapping(format),rawText:raw,samples,events}
       :{schema:model.logSchema,kind:kind.value,source:mode,responseLoop,rawText:raw,samples:exportRows,events};
+    if(mode==='live'&&!el('clip').hidden&&!el('keep-raw').checked)contents.rawText=''; if(clip){
+      contents.samples=samples.filter(r=>r.t_ms>=samples.at(-1).t_ms-10000);
+      contents.events=[];
+      contents.rawText='';
+      if(format)contents.mapping={names:[],selected:[0,1]};
+    }
     const href=URL.createObjectURL(new Blob([JSON.stringify(contents,null,2)],{type:'application/json;charset=utf-8'}));
     const a=document.createElement('a');
-    a.href=href;a.download='drive-monitor-'+(format||kind.value)+'.json';a.click();
+    a.href=href;a.download=(clip?'drive-clip-':'drive-monitor-')+(format||kind.value)+'.json';a.click();
     setTimeout(()=>URL.revokeObjectURL(href),1000);
-  });
+  }
 
   loop.addEventListener('change',switchLoop);
   el('read').addEventListener('click',()=>{if(mode==='simulation') tune.read();});

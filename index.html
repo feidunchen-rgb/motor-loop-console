@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FOC／PID 上位机</title>
-<link rel="stylesheet" href="serial.css?v=p87-4e9f8c5">
-<link rel="stylesheet" href="monitor.css?v=p87-4e9f8c5">
-<script defer src="serial-chart.js?v=p87-4e9f8c5"></script>
-<script defer src="tune-wire.js?v=p87-4e9f8c5"></script><script defer src="fixture.js?v=p87-4e9f8c5"></script><script defer src="pid-simulation.js?v=p87-4e9f8c5"></script>
-<script defer src="drive-model.js?v=p87-4e9f8c5"></script>
-<script defer src="read-only-serial.js?v=p87-4e9f8c5"></script>
-<script defer src="channel-stream.js?v=p87-4e9f8c5"></script>
-<script defer src="response-model.js?v=p87-4e9f8c5"></script>
-<script defer src="monitor.js?v=p87-4e9f8c5"></script>
+<link rel="stylesheet" href="serial.css?v=p89-2ef2311">
+<link rel="stylesheet" href="monitor.css?v=p89-2ef2311">
+<script defer src="serial-chart.js?v=p89-2ef2311"></script>
+<script defer src="tune-wire.js?v=p89-2ef2311"></script><script defer src="fixture.js?v=p89-2ef2311"></script><script defer src="pid-simulation.js?v=p89-2ef2311"></script>
+<script defer src="drive-model.js?v=p89-2ef2311"></script>
+<script defer src="read-only-serial.js?v=p89-2ef2311"></script>
+<script defer src="channel-stream.js?v=p89-2ef2311"></script>
+<script defer src="response-model.js?v=p89-2ef2311"></script>
+<script defer src="monitor.js?v=p89-2ef2311"></script>
 </head>
 <body>
 <main class="monitor">
@@ -25,7 +25,7 @@
         <button type="button" data-source="simulation" aria-pressed="true">离线模拟调参</button>
       </nav>
       <label class="kind-picker">电机 <select id="kind"><option value="foc">三相 FOC</option><option value="position">闭环步进／位置环</option><option value="brushed">有刷直流／闭环</option></select></label>
-      <div class="resources"><a id="step-guide" hidden href="stepper.html?v=p87-4e9f8c5" target="_blank" rel="noopener">步进试用</a><a href="protocol.html#modules">遥测代码下载</a><a href="protocol.html?v=p87-4e9f8c5">协议与说明 ↗</a></div>
+      <div class="resources"><a href="open.html?v=p89-2ef2311">开环步进</a><a href="open.html#bldc">无刷开环</a><a id="step-guide" hidden href="stepper.html?v=p89-2ef2311" target="_blank" rel="noopener">步进试用</a><a href="protocol.html#modules">遥测代码下载</a><a href="protocol.html?v=p89-2ef2311">协议与说明 ↗</a></div>
     </header>
     <section class="settings" aria-labelledby="connection-heading">
       <h2 id="connection-heading" hidden>连接与配置</h2>
@@ -34,7 +34,7 @@
         <button id="disconnect" type="button" disabled>断开</button>
         <button id="replace" type="button" disabled>释放并换口</button>
         <label id="baud-label" hidden>波特率 <select id="baud"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option selected>115200</option><option>230400</option><option>460800</option><option>921600</option></select></label>
-        <label id="protocol-label" hidden>解析 <select id="protocol"><option value="text">原始文本</option><option value="spin">关节 G431 开环日志 · 只读</option><option value="enc4">ENC4 / 逗号分隔 · 只读</option><option value="json">通用 JSON 遥测 v1</option><option value="atk">正点原子 ATK PID · 只读</option></select></label>
+        <label id="protocol-label" hidden>解析 <select id="protocol"><option value="text">原始文本</option><option value="spin">关节 G431 开环日志 · 只读</option><option value="enc4">ENC4 / 逗号分隔 · 只读</option><option value="json">通用 JSON 遥测 v1 · G431 转速</option><option value="atk">正点原子 ATK PID · 只读</option></select></label>
         <label id="crc-label" hidden>CRC 顺序 <select id="crc-order"><option value="high">高字节在前</option><option value="low">低字节在前</option></select></label>
       </div>
       <div id="file-controls" class="toolbar monitor-toolbar" hidden>
@@ -44,7 +44,7 @@
       </div>
       <div class="status-messages">
         <p id="source-note" role="status"></p>
-        <p id="port-note" role="status"></p>
+        <strong id="joint-health" hidden role="status"></strong><p id="port-note" role="status"></p>
         <p id="device-status" hidden>设备状态未上报 · 命令未接入，网页不可用作急停。</p>
       </div>
       <details class="profile">
@@ -146,7 +146,7 @@
         <h2 id="log-heading">接收与日志</h2>
         <p id="receive-status"></p>
         <div class="log-actions">
-          <button id="clear" type="button">清空</button>
+          <label id="keep-raw-label" hidden><input type="checkbox" id="keep-raw">完整日志含原文</label><button id="clip" type="button" hidden>保存近 10 秒 · 不含原文</button><button id="clear" type="button">清空</button>
           <button id="export" type="button" disabled>下载日志 JSON</button>
         </div>
       </div>
@@ -169,3 +169,4 @@
 </main>
 </body>
 </html>
+
