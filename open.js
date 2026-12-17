@@ -16,6 +16,7 @@ function init(kind){
  say('device',step?'步进 · H743ZIT6 / A4988':'三相无刷 · G431 / DRV8316R');
  say('source','本地模拟 · 无硬件');
  say('lt',step?'设定上限 Hz':'电气指令上限 Hz');say('lp',step?'模拟已发 Hz':'电气指令 Hz');say('lm',step?'已发 / 目标脉冲':'指令方向');
+ say('example',step?'回放 H743 + A4988 合成示例':'回放无刷开环合成示例');
  $('pulse').hidden=!step;$('stepsLabel').hidden=!step;
  $('steps').value=2400;$('freq').max=step?800:100;$('acc').max=step?5000:500;
  $('freq').value=step?400:20;$('acc').value=step?500:8;$('dir').value=0;
@@ -31,7 +32,7 @@ function render(){
  for(const node of $('controls').elements)node.disabled=locked;
  $('stop').disabled=!active()||current[4]!==1||!!play;
  $('drop').disabled=!active()||!!play;
- $('load').disabled=!!active()||waiting;$('exit').hidden=!play;
+ $('example').disabled=$('load').disabled=!!active()||waiting;$('exit').hidden=!play;
  $('freeze').disabled=!rows.length;$('save').disabled=!rows.length;
  say('freeze',hold?'继续图形':'暂停图形');
  const r=current;
@@ -113,8 +114,33 @@ $('file').onchange=async()=>{
    const p=JSON.parse(await file.text());
    if(token!==epoch||seq!==id||waiting||active())return;
    if(p.schema!=='open89/sim'||p.kind!==k||!Array.isArray(p.rows)||!p.rows.length||p.rows.length>2400||!p.rows.every((r,i)=>valid(r)&&(!i||r[2]>p.rows[i-1][2]&&r[5]>=p.rows[i-1][5]&&r[6]===p.rows[0][6]&&r[7]===p.rows[0][7]&&r[8]===p.rows[0][8]&&r[9]===p.rows[0][9])))throw Error();
-   init(k);play=p.rows;current=play[0];index=1;rows=[current];say('source','模拟记录回放 · 未验证来源');say('notice','只读回放，不执行记录中的指令。');render()
+   replay(p.rows,false);
  }catch{if(token===epoch)say('notice','记录格式或电机类型不符，未载入。')}
+};
+function replay(record,example){
+ init(k);play=record;current=play[0];index=1;rows=[current];
+ $('dir').value=String(current[6]);
+ if(k===1)$('steps').value=current[7];
+ $('freq').value=current[8];$('acc').value=current[9];
+ say('source',example?'合成示例回放 · 无硬件':'模拟记录回放 · 未验证来源');
+ say('notice',example?'只读示例 · 未采集机械位置或转速。':'只读回放，不执行记录中的指令。');
+ render();
+}
+// Build the recording with a separate instance of the existing local fixture.
+// Only its recorded replies enter playback. No serial transport is involved.
+$('example').onclick=async()=>{
+ if(active()||waiting)return;
+ const token=++epoch,step=k===1,fixture=window.makeOpenBoard(k),record=[];
+ const args=step?[0,1200,400,500]:[0,0,20,8];
+ for(let seq=1;seq<=160;seq++){
+   const op=seq===1?1:!step&&seq===71?2:3;
+   const row=await fixture([89,k,seq,op,...(op===1?args:[0,0,0,0])],seq===1?0:50);
+   if(token!==epoch)return;
+   if(!valid(row)){say('notice','合成示例记录无效，未载入。');return;}
+   record.push(row);
+   if(row[4]===3||row[4]===0)break;
+ }
+ replay(record,true);
 };
 $('exit').onclick=()=>init(k);
 function switchTo(next){if(next!==k&&!active()&&!waiting)init(next);else if(active())say('notice','请先模拟停机或断开，再切换电机。')}

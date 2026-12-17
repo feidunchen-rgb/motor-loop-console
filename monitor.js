@@ -324,21 +324,28 @@
   }
   function diagnose(){
     const p=protocol.value;
-    const active=mode==='live' && phase==='reading' &&
-      (p==='spin'||p==='text'||(p==='json'&&kind.value==='foc'));
+    const active=mode==='live' && phase==='reading';
     const node=el('joint-health');
     node.hidden=!active;
     if(!active){node.textContent='';return;}
     const expired=feedbackAt!==null && performance.now()-feedbackAt>=2000;
+    const last=samples.at(-1);
     let note;
     if(!bytes) note='无字节 · 等待串口输出，请核对端口和波特率。';
+    else if(timedOut) note='接收超时 · 2 秒无有效帧，图中为历史样本。';
     else if(hint) note=hint;
-    else if(!valid) note='已收字节，未识别完整帧 · 核对协议、波特率和行尾 LF。';
+    else if(!valid) note='已收字节，未识别完整帧 · 核对协议、波特率和帧边界。';
     else if(p==='spin') note='旧 SPIN · Spd / Mod 为原始量，Angle 离线，无测速反馈。';
-    else if(expired) note='反馈过期 · 超过 2 秒无速度反馈，图中为历史样本。';
-    else if(samples.at(-1)?.actual_rpm==null) note='新版帧 · 速度反馈缺测，目标或角度不能代替测速。';
-    else note='新版有效反馈 · '+samples.at(-1).actual_rpm+' RPM（板端上报）';
-    if(expired && hint)note='反馈过期 · '+note;
+    else if(p==='enc4'||p==='atk') note=p.toUpperCase()+' 原始通道 · 未核实物理含义。';
+    else if(kind.value==='position') note=last.encoder_deg==null?'位置反馈缺测':'有效反馈 · 编码器 '+last.encoder_deg+' °';
+    else if(kind.value==='brushed'){
+      const values=[['位置',last.encoder_deg,'°'],['转速',last.actual_rpm,'RPM'],['电流',last.actual_armature_a,'A']]
+        .filter(([,v])=>Number.isFinite(v)).map(([name,v,unit])=>name+' '+v+' '+unit);
+      note=values.length?'有效反馈 · '+values.join(' / '):'反馈缺测 · 目标不代表实测。';
+    }else if(last.actual_rpm==null) note='新版帧 · 速度反馈缺测，目标或角度不能代替测速。';
+    else note='新版有效反馈 · '+last.actual_rpm+' RPM（板端上报）';
+    // Valid command-only frames may still be arriving after RPM has gone stale.
+    if(expired)note='反馈过期 · '+(timedOut||hint?note:'超过 2 秒无速度反馈，图中为历史样本。');
     if(node.textContent!==note)node.textContent=note;
     if(feedbackAt!==null && !expired && expiry===null){
       expiry=setTimeout(()=>{expiry=null;diagnose();},Math.max(1,2001-(performance.now()-feedbackAt)));
@@ -376,9 +383,14 @@
   function receive(buffer){
     if(mode!=='live'||phase!=='reading') return;
     const countBefore=valid;
+    const rejectFrame=()=>{
+      invalid++;
+      hint=protocol.value==='atk'?'未识别 ATK 帧 · 核对协议和 CRC 顺序。':'未识别当前行 · 核对协议、类别及数据格式。';
+    };
     bytes+=buffer.byteLength;
     const time=performance.now()-receiveStart;
     const record=(values)=>{
+      hint='';
       samples.push({t_ms:time,values});
       if(samples.length>800) samples.shift();
       valid++;
@@ -386,7 +398,7 @@
     if(protocol.value==='atk'){
       const retained=buffer.subarray(Math.max(0,buffer.length-Math.floor(model.rawLimit/3)));
       raw=(raw+Array.from(retained,byte=>byte.toString(16).toUpperCase().padStart(2,'0')+' ').join('')).slice(-model.rawLimit+model.rawLimit%3);
-      atk.push(buffer,record,()=>invalid++);
+      atk.push(buffer,record,rejectFrame);
       if(valid>countBefore) markFresh();
       refreshLive();
       return;
@@ -395,12 +407,12 @@
     raw=(raw+chunk).slice(-model.rawLimit);
     if(protocol.value==='text')lines.push(chunk,detectLine,()=>{hint='';});
     if(protocol.value==='spin') lines.push(chunk,line=>{
-      try{record(channels.parseSpin(line));hint='';}catch{invalid++;detectLine(line);}
-    },()=>invalid++);
+      try{record(channels.parseSpin(line));hint='';}catch{rejectFrame();detectLine(line);if(!hint)hint='未识别当前行 · 检查 SPIN 日志格式。';}
+    },rejectFrame);
     if(protocol.value==='enc4') lines.push(chunk,line=>{
       try{record(channels.parseEnc4(line));}
-      catch{invalid++;}
-    },()=>invalid++);
+      catch{rejectFrame();}
+    },rejectFrame);
     if(protocol.value==='json') lines.push(chunk,line=>{
       try{
         const sample=model.parseFrame(line,kind.value);
@@ -413,8 +425,16 @@
         samples.push(sample);
         if(samples.length>800) samples.shift();
         valid++;
-      }catch{invalid++;if(kind.value==='foc'){detectLine(line);if(hint.startsWith('识别到新版'))hint='已收新版帧，时间戳未递增 · 若板端已重启，请先保存再清空。';}}
-    },()=>invalid++);
+      }catch(error){
+        rejectFrame();
+        if(error.message==='时间未递增') hint='时间戳未递增 · 若板端已重启，请先保存再清空。';
+        else {
+          const reason=hint;
+          detectLine(line);
+          hint=hint||reason;
+        }
+      }
+    },rejectFrame);
     if(valid>countBefore) markFresh();
     refreshLive();
   }
@@ -436,7 +456,7 @@
     clearTimeout(staleTimer);
     el('waiting').hidden=true;
     staleTimer=setTimeout(()=>{
-      if(mode==='live' && phase==='reading'){ timedOut=true; if(['enc4','spin'].includes(protocol.value)) encStatus(); else { text('waiting','已超过 2 秒没有新样本，等待有效帧'); el('waiting').hidden=false; } }
+      if(mode==='live' && phase==='reading'){ timedOut=true; diagnose(); if(['enc4','spin'].includes(protocol.value)) encStatus(); else { text('waiting','已超过 2 秒没有新样本，等待有效帧'); el('waiting').hidden=false; } }
     },2000);
   }
 
